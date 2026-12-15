@@ -50,7 +50,7 @@ export function CareBasketWorkspace(props: {
               {props.state !== "loading" && shown.map((m) => (
                 <div key={m.id} className="cb-row">
                   <div><strong>{m.brand} → {m.generic}</strong><div className="cb-muted">{m.subtitle}</div></div>
-                  <strong className="cb-num" style={{ color: "var(--cb-action)" }}>{formatUsd(m.brandCents)} → {formatUsd(m.lowCents)}/mo</strong>
+                  <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{formatUsd(m.brandCents)} → {formatUsd(m.lowCents)}/mo</strong>
                 </div>
               ))}
               <div className="cb-inline">

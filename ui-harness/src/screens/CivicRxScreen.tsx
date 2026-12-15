@@ -51,7 +51,7 @@ export function CivicRxScreen(props: { state: HarnessState; compact?: boolean })
                 <button key={d.id} type="button" className="cb-row" onClick={() => setSelectedId(d.id)}
                   style={{ width: "100%", textAlign: "left", border: d.id === selected.id ? "1px solid var(--cb-action)" : "1px solid transparent", cursor: "pointer" }}>
                   <div><strong>{d.name}</strong><div className="cb-muted">FDA-Approved Generic • Drug Class: {d.drugClass}</div></div>
-                  <strong className="cb-num" style={{ color: "var(--cb-action)" }}>{d.unitPrice} ({d.monthly})</strong>
+                  <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{d.unitPrice} ({d.monthly})</strong>
                 </button>
               ))}
             </section>
