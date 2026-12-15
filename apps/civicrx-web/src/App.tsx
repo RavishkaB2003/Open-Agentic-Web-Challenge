@@ -1,31 +1,24 @@
 import React, { useEffect, useState } from "react";
-import { AccessibilityModeProvider, type ViewStatus } from "@carebasket/ui-kit";
+import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
 import { CIVICRX_VERIFIED_CATALOG, fetchCivicRxCatalog, type CivicRxEntry } from "./catalog";
 import { CivicRxScreen } from "./components/CivicRxScreen";
 
 export function App() {
+  const online = useOnlineStatus();
   const [items, setItems] = useState<readonly CivicRxEntry[]>(CIVICRX_VERIFIED_CATALOG);
-  const [offlineFallback, setOfflineFallback] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+  const [apiFallback, setApiFallback] = useState(false);
 
   useEffect(() => {
     let active = true;
     fetchCivicRxCatalog().then((res) => {
       if (!active) return;
       setItems(res.items);
-      if (res.offlineFallback) setOfflineFallback(true);
+      setApiFallback(res.offlineFallback);
     });
-    const onOffline = () => setOfflineFallback(true);
-    const onOnline = () => setOfflineFallback(false);
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", onOnline);
-    return () => {
-      active = false;
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", onOnline);
-    };
+    return () => { active = false; };
   }, []);
 
-  const status: ViewStatus = offlineFallback ? "offline" : "default";
+  const status: ViewStatus = !online || apiFallback ? "offline" : "default";
   return (
     <AccessibilityModeProvider initialOrigin="civicrx">
       <CivicRxScreen status={status} items={items} />

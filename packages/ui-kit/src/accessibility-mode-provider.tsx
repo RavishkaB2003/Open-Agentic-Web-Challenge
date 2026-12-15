@@ -89,6 +89,23 @@ export function useA11y(): A11yCtx {
   return v;
 }
 
+export function useOnlineStatus(): boolean {
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  useEffect(() => {
+    const onOffline = () => setOnline(false);
+    const onOnline = () => setOnline(true);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+  return online;
+}
+
+const USD_FORMATTER = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
 export function formatUsd(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
+  return USD_FORMATTER.format(cents / 100);
 }

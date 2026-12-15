@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { AccessibilityModeProvider, type ViewStatus } from "@carebasket/ui-kit";
+import React, { useState } from "react";
+import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
 import { GREENLEAF_ORIGIN_URL } from "./api";
 import { CareBasketWorkspace } from "./components/CareBasketWorkspace";
 import { DoctorPrintSheetModal } from "./components/DoctorPrintSheetModal";
@@ -7,21 +7,10 @@ import { HoldStatusPendingModal } from "./components/HoldStatusPendingModal";
 import { PermissionPromptModal } from "./components/PermissionPromptModal";
 
 export function App() {
-  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+  const offline = !useOnlineStatus();
   const [permOpen, setPermOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [pendingAttemptId, setPendingAttemptId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onOffline = () => setOffline(true);
-    const onOnline = () => setOffline(false);
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", onOnline);
-    return () => {
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", onOnline);
-    };
-  }, []);
 
   function launchGreenLeafReserve() {
     const attemptId = crypto?.randomUUID ? crypto.randomUUID() : `att-${Date.now()}`;
