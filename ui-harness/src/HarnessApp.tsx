@@ -1,13 +1,15 @@
 // @ui-harness
 import React, { useEffect, useState } from "react";
-import { AccessibilityModeProvider, useA11y, type OriginTheme } from "./a11y";
-import { DEPENDENCY_FIDELITY } from "./api-adapter";
-import { CareBasketWorkspace, type HarnessState } from "./screens/CareBasketWorkspace";
-import { DoctorPrintSheetModal, PermissionPromptModal } from "./screens/CareBasketModals";
-import { HoldStatusPendingModal } from "./screens/HoldRecoveryModal";
-import { CivicRxScreen } from "./screens/CivicRxScreen";
-import { GreenLeafCustomer } from "./screens/GreenLeafCustomer";
-import { GreenLeafStaff } from "./screens/GreenLeafStaff";
+import { AccessibilityModeProvider, useA11y, type OriginTheme, type ViewStatus } from "@carebasket/ui-kit";
+import {
+  CareBasketWorkspace,
+  DoctorPrintSheetModal,
+  HoldStatusPendingModal,
+  PermissionPromptModal,
+} from "@carebasket/carebasket-web/screens";
+import { CivicRxScreen } from "@carebasket/civicrx-web/screens";
+import { GreenLeafCustomer, GreenLeafStaff } from "@carebasket/greenleaf-web/screens";
+import { checkPendingHoldStatus, DEPENDENCY_FIDELITY, submitPickupHold } from "./api-adapter";
 
 type ScreenKey = "SCR-001" | "SCR-002" | "SCR-003" | "SCR-004" | "SCR-005" | "SCR-006-CUST" | "SCR-006-STAFF" | "SCR-007-CONF" | "SCR-007-RCPT";
 type ViewportKey = "full" | "desktop" | "tablet" | "mobile";
@@ -21,7 +23,7 @@ function HarnessInner() {
   const { mode, setMode, setOrigin, theme, setTheme, reducedMotion, setReducedMotion } = useA11y();
   const params = new URLSearchParams(window.location.search);
   const [screen, setScreen] = useState<ScreenKey>((params.get("screen") as ScreenKey) || "SCR-001");
-  const [state, setState] = useState<HarnessState>((params.get("state") as HarnessState) || "default");
+  const [state, setState] = useState<ViewStatus>((params.get("state") as ViewStatus) || "default");
   const [viewport, setViewport] = useState<ViewportKey>((params.get("viewport") as ViewportKey) || "full");
   const [permOpen, setPermOpen] = useState(screen === "SCR-002");
   const [printOpen, setPrintOpen] = useState(screen === "SCR-003");
@@ -52,7 +54,7 @@ function HarnessInner() {
           <option value="SCR-007-CONF">SCR-007 Pickup Hold Confirm</option>
           <option value="SCR-007-RCPT">SCR-007 Pickup Receipt</option>
         </select>
-        <select aria-label="Select state" value={state} onChange={(e) => setState(e.target.value as HarnessState)}>
+        <select aria-label="Select state" value={state} onChange={(e) => setState(e.target.value as ViewStatus)}>
           {["default", "empty", "loading", "error", "success", "permission-denied", "offline", "destructive-confirm"].map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
@@ -69,18 +71,21 @@ function HarnessInner() {
       <div className={`cb-viewport-frame ${vpClass}`} style={{ width: vpWidth }}>
         {(screen === "SCR-001" || screen === "SCR-002" || screen === "SCR-003" || screen === "SCR-004") && (
           <>
-            <CareBasketWorkspace state={state} compact={viewport === "mobile"}
+            <CareBasketWorkspace status={state} compact={viewport === "mobile"}
               onOpenPermission={() => setPermOpen(true)} onOpenPrintSheet={() => setPrintOpen(true)} onOpenReserve={() => setScreen("SCR-007-CONF")} />
             <PermissionPromptModal open={permOpen} onClose={() => setPermOpen(false)} />
-            <DoctorPrintSheetModal open={printOpen} state={state} requireConfirm={state === "destructive-confirm"} onClose={() => setPrintOpen(false)} />
-            <HoldStatusPendingModal open={recoveryOpen} state={state} offline={state === "offline"} onClose={() => setRecoveryOpen(false)} />
+            <DoctorPrintSheetModal open={printOpen} status={state} requireConfirm={state === "destructive-confirm"} onClose={() => setPrintOpen(false)} />
+            <HoldStatusPendingModal open={recoveryOpen} status={state} offline={state === "offline"}
+              onCheckStatus={(id) => checkPendingHoldStatus(id, "found")} onClose={() => setRecoveryOpen(false)} />
           </>
         )}
-        {screen === "SCR-005" && <CivicRxScreen state={state} compact={viewport === "mobile"} />}
-        {screen === "SCR-006-CUST" && <GreenLeafCustomer key="cust" state={state} compact={viewport === "mobile"} initialModal="none" />}
-        {screen === "SCR-006-STAFF" && <GreenLeafStaff key="staff" state={state} compact={viewport === "mobile"} initialVerifyOpen={state === "destructive-confirm" || state === "error" || state === "permission-denied"} />}
-        {screen === "SCR-007-CONF" && <GreenLeafCustomer key="conf" state={state} compact={viewport === "mobile"} initialModal="confirm" />}
-        {screen === "SCR-007-RCPT" && <GreenLeafCustomer key="rcpt" state={state} compact={viewport === "mobile"} initialModal="receipt" />}
+        {screen === "SCR-005" && <CivicRxScreen status={state} compact={viewport === "mobile"} />}
+        {screen === "SCR-006-CUST" && <GreenLeafCustomer key="cust" status={state} compact={viewport === "mobile"} initialModal="none"
+          onSubmitHold={(i) => submitPickupHold({ ...i, simulate: state === "error" ? "409" : "ok" })} />}
+        {screen === "SCR-006-STAFF" && <GreenLeafStaff key="staff" status={state} compact={viewport === "mobile"} initialVerifyOpen={state === "destructive-confirm" || state === "error" || state === "permission-denied"} />}
+        {screen === "SCR-007-CONF" && <GreenLeafCustomer key="conf" status={state} compact={viewport === "mobile"} initialModal="confirm"
+          onSubmitHold={(i) => submitPickupHold({ ...i, simulate: state === "error" ? "409" : "ok" })} />}
+        {screen === "SCR-007-RCPT" && <GreenLeafCustomer key="rcpt" status={state} compact={viewport === "mobile"} initialModal="receipt" />}
       </div>
     </div>
   );

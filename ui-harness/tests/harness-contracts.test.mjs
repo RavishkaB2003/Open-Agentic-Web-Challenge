@@ -13,7 +13,9 @@ const FORBIDDEN_CONSUMER_COPY =
 
 function readAllFiles(dir) {
   const out = [];
+  if (!fs.existsSync(dir)) return out;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === "node_modules" || e.name === "dist") continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...readAllFiles(full));
     else out.push(full);
@@ -21,19 +23,25 @@ function readAllFiles(dir) {
   return out;
 }
 
-test("all Stage H screens contain zero forbidden dev or testing copy", () => {
-  const files = readAllFiles(path.join(harnessDir, "src", "screens"));
-  assert.ok(files.length >= 6, "expected screen harness modules");
+test("all promoted production screens contain zero forbidden dev copy or harness markers", () => {
+  const roots = [
+    path.join(repoRoot, "packages", "ui-kit", "src"),
+    path.join(repoRoot, "apps", "carebasket-web", "src"),
+    path.join(repoRoot, "apps", "civicrx-web", "src"),
+    path.join(repoRoot, "apps", "greenleaf-web", "src"),
+  ];
+  const files = roots.flatMap(readAllFiles);
+  assert.ok(files.length >= 16, `expected promoted production source files, found ${files.length}`);
   for (const f of files) {
     const text = fs.readFileSync(f, "utf8");
-    assert.ok(text.slice(0, 128).includes("@ui-harness"), `${f} missing @ui-harness header`);
+    assert.ok(!/@ui-harness|NON_PRODUCTION|data-demo|data-harness/.test(text), `harness marker leaked into ${f}`);
     const match = text.match(FORBIDDEN_CONSUMER_COPY);
     assert.equal(match, null, `forbidden dev copy "${match?.[0]}" found in ${path.basename(f)}`);
   }
 });
 
-test("fixtures enforce <=140-char plain-English permission preview and exact savings sum", () => {
-  const src = fs.readFileSync(path.join(harnessDir, "src", "fixtures.ts"), "utf8");
+test("CareBasket catalog enforces <=140-char plain-English permission preview and exact savings sum", () => {
+  const src = fs.readFileSync(path.join(repoRoot, "apps", "carebasket-web", "src", "catalog.ts"), "utf8");
   const m = src.match(/PERMISSION_PREVIEW_TEXT\s*=\s*\n?\s*"([^"]+)"/);
   assert.ok(m, "PERMISSION_PREVIEW_TEXT literal present");
   assert.ok(m[1].length <= 140, `permission preview exceeded 140 chars (${m[1].length})`);
@@ -43,19 +51,16 @@ test("fixtures enforce <=140-char plain-English permission preview and exact sav
   assert.equal(brandTotal - lowTotal, 80820, "dynamic monthly savings must sum accurately ($808.20)");
 });
 
-test("Stage H maintains strict zero-production-write boundary", () => {
+test("Stage P maintains strict Zone B / Zone C isolation boundary via ui-boundary-guard", () => {
   const out = execFileSync(process.execPath, [path.join(repoRoot, ".agents", "scripts", "ui-boundary-guard.mjs"), "--source"], {
     cwd: repoRoot,
     encoding: "utf8",
   });
   assert.match(out, /UI boundary check passed with 0 warning\(s\)/);
-  for (const prodDir of ["apps", "services", "packages"]) {
-    assert.equal(fs.existsSync(path.join(repoRoot, prodDir)), false, `Stage H must not touch ${prodDir}/`);
-  }
 });
 
-test("tokens.css provides dark-mode AA action ink and nowrap utilities", () => {
-  const css = fs.readFileSync(path.join(harnessDir, "src", "tokens.css"), "utf8");
+test("promoted @carebasket/ui-kit tokens.css provides dark-mode AA action ink and nowrap utilities", () => {
+  const css = fs.readFileSync(path.join(repoRoot, "packages", "ui-kit", "src", "tokens.css"), "utf8");
   assert.match(css, /--cb-action-ink:\s*#0B1120/i, "dark mode button ink meets >=4.5:1 AA (FND-UI-FIGMA-007)");
   assert.match(css, /white-space:\s*nowrap/i, "nowrap prevents /mo and GL-code wrapping (FND-UI-FIGMA-002)");
   assert.match(css, /@media print/, "print stylesheet defined for SCR-003");
