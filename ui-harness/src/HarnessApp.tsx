@@ -72,8 +72,8 @@ function HarnessInner() {
             <CareBasketWorkspace state={state} compact={viewport === "mobile"}
               onOpenPermission={() => setPermOpen(true)} onOpenPrintSheet={() => setPrintOpen(true)} onOpenReserve={() => setScreen("SCR-007-CONF")} />
             <PermissionPromptModal open={permOpen} onClose={() => setPermOpen(false)} />
-            <DoctorPrintSheetModal open={printOpen} requireConfirm={state === "destructive-confirm"} onClose={() => setPrintOpen(false)} />
-            <HoldStatusPendingModal open={recoveryOpen} offline={state === "offline"} onClose={() => setRecoveryOpen(false)} />
+            <DoctorPrintSheetModal open={printOpen} state={state} requireConfirm={state === "destructive-confirm"} onClose={() => setPrintOpen(false)} />
+            <HoldStatusPendingModal open={recoveryOpen} state={state} offline={state === "offline"} onClose={() => setRecoveryOpen(false)} />
           </>
         )}
         {screen === "SCR-005" && <CivicRxScreen state={state} compact={viewport === "mobile"} />}

@@ -1,5 +1,5 @@
 // @ui-harness
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { formatUsd, INITIAL_STAFF_TICKETS, type StaffTicket } from "../fixtures";
 import { AppHeader, StatusBadge } from "../primitives";
 import type { HarnessState } from "./CareBasketWorkspace";
@@ -13,6 +13,16 @@ export function GreenLeafStaff(props: { state: HarnessState; compact?: boolean; 
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideCode, setOverrideCode] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useEffect(() => {
+    setVerifyTicket(props.initialVerifyOpen ? INITIAL_STAFF_TICKETS[1] : null);
+    setErrorMsg(null);
+  }, [props.initialVerifyOpen, props.state]);
+  useEffect(() => {
+    if (!verifyTicket) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") setVerifyTicket(null); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [verifyTicket]);
 
   const visible = props.state === "empty" ? [] : tickets;
   function stageReady(id: string) {
@@ -37,8 +47,9 @@ export function GreenLeafStaff(props: { state: HarnessState; compact?: boolean; 
               <StatusBadge tone={props.state === "offline" ? "warning" : "success"} label={props.state === "offline" ? "Reconnecting..." : "Live Updates On"} />
             </div>
             <p className="cb-muted">Full customer pickup codes stay private on the customer&apos;s receipt until check-in at the counter.</p>
-            {visible.length === 0 && <p className="cb-muted">No active pickup holds right now — holds placed from CareBasket or the storefront appear here live.</p>}
-            {visible.map((t) => (
+            {props.state === "loading" && <><div className="cb-skeleton" /><div className="cb-skeleton" /></>}
+            {props.state !== "loading" && visible.length === 0 && <p className="cb-muted">No active pickup holds right now — holds placed from CareBasket or the storefront appear here live.</p>}
+            {props.state !== "loading" && visible.map((t) => (
               <div key={t.id} className={`cb-card ${t.status === "Reserved" ? "cb-card-warning" : "cb-card-success"} cb-stack`} style={{ padding: 16 }}>
                 <div className="cb-inline" style={{ justifyContent: "space-between" }}>
                   <strong className="cb-mono">Ticket {t.maskedCode}</strong>
@@ -77,7 +88,7 @@ export function GreenLeafStaff(props: { state: HarnessState; compact?: boolean; 
                 <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setShowPin((v) => !v)}>{showPin ? "Hide PIN" : "Show PIN"}</button>
               </div>
             </label>
-            <button type="button" className="cb-btn cb-btn-ghost" style={{ alignSelf: "flex-start", minHeight: 36 }} onClick={() => setOverrideOpen((v) => !v)}>
+            <button type="button" className="cb-btn cb-btn-ghost" style={{ alignSelf: "flex-start" }} onClick={() => setOverrideOpen((v) => !v)}>
               Need help with a locked PIN? Enter Manager Override Code {overrideOpen ? "▴" : "▾"}
             </button>
             {overrideOpen && <input className="cb-input" type="password" aria-label="Manager Override Code" placeholder="Enter manager override code (never saved)" value={overrideCode} onChange={(e) => setOverrideCode(e.target.value)} />}

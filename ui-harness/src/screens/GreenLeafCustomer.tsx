@@ -23,15 +23,18 @@ export function GreenLeafCustomer(props: {
             </section>
             <section className="cb-card cb-stack" aria-busy={props.state === "loading"}>
               <h2 className="cb-h3">In-Stock Generic Medications</h2>
+              {props.state === "offline" && <div className="cb-card cb-card-warning" role="status"><StatusBadge tone="warning" label="Offline — Reconnect to Reserve Pickup" /></div>}
+              {props.state === "error" && modal === "none" && <div className="cb-card cb-card-danger" role="alert">Unable to load live shelf counts right now. Please refresh in a moment.</div>}
               {props.state === "loading" && <><div className="cb-skeleton" /><div className="cb-skeleton" /></>}
-              {props.state !== "loading" && GREENLEAF_SHELF.map((s) => (
+              {props.state === "empty" && <p className="cb-muted">No medications currently listed on the shelf. Check back soon.</p>}
+              {props.state !== "loading" && props.state !== "empty" && GREENLEAF_SHELF.map((s) => (
                 <div key={s.id} className="cb-row">
                   <div>
                     <strong>{s.name}</strong>
                     <div className="cb-muted">In Stock • {s.available} available • Wholesale {formatUsd(s.wholesaleCents)} + {formatUsd(s.feeCents)} fee</div>
                   </div>
                   <div className="cb-inline">
-                    <strong className="cb-num" style={{ color: "var(--cb-action)" }}>{formatUsd(s.totalCents)}</strong>
+                    <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{formatUsd(s.totalCents)}</strong>
                     <button type="button" className="cb-btn cb-btn-primary" disabled={props.state === "offline"} onClick={() => setModal("confirm")}>Reserve Pickup</button>
                   </div>
                 </div>
@@ -45,7 +48,7 @@ export function GreenLeafCustomer(props: {
           </aside>
         </div>
       </main>
-      <PickupHoldDialogs modal={activeModal} offline={props.state === "offline"} simulateConflict={props.state === "error"} onChangeModal={setModal} />
+      <PickupHoldDialogs modal={activeModal} state={props.state} offline={props.state === "offline"} simulateConflict={props.state === "error"} onChangeModal={setModal} />
     </div>
   );
 }
