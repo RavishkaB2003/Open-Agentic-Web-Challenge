@@ -1,0 +1,74 @@
+import React, { useState } from "react";
+import { useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
+import { submitPickupHoldRequest, type HoldOutcome } from "../api";
+import {
+  PickupHoldBlockedNotice,
+  PickupHoldEmptyNotice,
+  PickupHoldReceiptDialog,
+  StockUpdatedDialog,
+} from "./PickupHoldReceipts";
+
+export type GreenLeafModal = "none" | "confirm" | "receipt" | "stock-updated";
+
+export function PickupHoldDialogs(props: {
+  modal: GreenLeafModal; status?: ViewStatus; offline?: boolean; attemptId?: string;
+  onSubmitHold?: (input: { pin: string; attemptId: string }) => Promise<HoldOutcome>;
+  onChangeModal: (next: GreenLeafModal) => void;
+}) {
+  const [pin, setPin] = useState("4829");
+  const [showPin, setShowPin] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [claimCode, setClaimCode] = useState("GL-7K4M9P2X");
+  useEscapeClose(props.modal !== "none", () => props.onChangeModal("none"));
+  if (props.modal === "none") return null;
+
+  const isFramed = typeof window !== "undefined" && window.top !== window;
+  if (isFramed || props.status === "permission-denied") {
+    return <PickupHoldBlockedNotice onClose={() => props.onChangeModal("none")} />;
+  }
+  if (props.status === "empty") {
+    return <PickupHoldEmptyNotice onClose={() => props.onChangeModal("none")} />;
+  }
+  if (props.modal === "receipt") {
+    return <PickupHoldReceiptDialog claimCode={claimCode} onClose={() => props.onChangeModal("none")} />;
+  }
+  if (props.modal === "stock-updated") {
+    return <StockUpdatedDialog onReview={() => props.onChangeModal("confirm")} onCancel={() => props.onChangeModal("none")} />;
+  }
+
+  async function handleConfirm() {
+    if (submitting || pin.length !== 4) return;
+    setSubmitting(true);
+    const runner = props.onSubmitHold ?? submitPickupHoldRequest;
+    const out = await runner({ pin, attemptId: props.attemptId ?? `att-${Date.now()}` });
+    setSubmitting(false);
+    if (out.kind === "stock_updated") props.onChangeModal("stock-updated");
+    else if (out.kind === "confirmed") { setClaimCode(out.code); props.onChangeModal("receipt"); }
+  }
+
+  return (
+    <div className="cb-scrim" role="dialog" aria-modal="true" aria-label="Confirm Your Pickup Hold">
+      <div className="cb-modal cb-stack" style={{ maxWidth: 480 }}>
+        <div className="cb-card cb-card-privacy" style={{ padding: "10px 14px" }}>Direct on GreenLeaf Pharmacy — your 4-digit PIN stays private.</div>
+        <h2 className="cb-h2">Confirm Your Pickup Hold</h2>
+        <div className="cb-row" style={{ flexDirection: "column", alignItems: "flex-start" }}>
+          <div>• Atorvastatin 20 mg (30 tablets) — $3.60 wholesale + $4.00 fee = $7.60<br />• Metformin ER 500 mg (60 tablets) — $4.20 wholesale + $4.00 fee = $8.20</div>
+          <strong style={{ color: "var(--cb-action-text)" }}>Total at Pickup: $15.80 (Held for 24 Hours)</strong>
+        </div>
+        {props.offline && <p className="cb-muted" role="status">You are offline — reconnect to confirm your pickup hold.</p>}
+        <label className="cb-stack" style={{ gap: 6 }}><strong>Choose a 4-digit Pickup PIN (required at pharmacy counter)</strong>
+          <div className="cb-inline">
+            <input className="cb-input cb-mono" style={{ flex: 1 }} inputMode="numeric" maxLength={4} type={showPin ? "text" : "password"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setShowPin((v) => !v)}>{showPin ? "Hide PIN" : "Show PIN"}</button>
+          </div>
+        </label>
+        <div className="cb-inline">
+          <button type="button" className="cb-btn cb-btn-primary" style={{ flex: 1 }} disabled={submitting || props.status === "loading" || pin.length !== 4 || props.offline} onClick={handleConfirm}>
+            {submitting || props.status === "loading" ? "Reserving your medications..." : "Confirm Pickup Hold"}
+          </button>
+          <button type="button" className="cb-btn cb-btn-ghost" onClick={() => props.onChangeModal("none")}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
