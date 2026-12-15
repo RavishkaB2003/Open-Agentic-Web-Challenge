@@ -1,5 +1,5 @@
 // @ui-harness
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Settings, ShieldCheck } from "lucide-react";
 import { useA11y } from "./a11y";
 
@@ -18,8 +18,15 @@ export function PrivacyShieldBadge() {
 export function AppHeader(props: { brand: string; subtitle: string; compact?: boolean }) {
   const { mode, setMode } = useA11y();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSettingsOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
   return (
     <>
+      <a href="#main-content" className="cb-skip-link">Skip to main content</a>
       <header className="cb-header">
         <div className="cb-inline">
           <div aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: "var(--cb-action)" }} />

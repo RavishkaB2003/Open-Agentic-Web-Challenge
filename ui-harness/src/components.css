@@ -23,7 +23,8 @@
 .cb-btn-primary:hover { background: var(--cb-action-hover); }
 .cb-btn-secondary { background: var(--cb-surface); color: var(--cb-text); border-color: var(--cb-border); }
 .cb-btn-ghost { background: var(--cb-surface-subtle); color: var(--cb-text); }
-.cb-btn-danger { background: var(--cb-danger); color: #FFFFFF; }
+.cb-btn-danger { background: var(--cb-danger); color: var(--cb-danger-ink); }
+[data-mode="large"] .cb-btn { font-size: 18px; }
 .cb-btn-icon { width: var(--cb-hit); padding: 0; }
 .cb-btn:disabled, .cb-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .cb-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
