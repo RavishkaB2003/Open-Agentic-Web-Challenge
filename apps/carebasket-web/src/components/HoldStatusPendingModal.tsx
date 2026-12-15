@@ -27,10 +27,15 @@ export function HoldStatusPendingModal(props: {
 
   async function handleCheck() {
     setChecking(true);
-    const runner = props.onCheckStatus ?? checkHoldStatusByIdempotency;
-    const res = await runner(props.attemptId ?? "pending-attempt");
-    setStatusMsg(res.message);
-    setChecking(false);
+    try {
+      const runner = props.onCheckStatus ?? checkHoldStatusByIdempotency;
+      const res = await runner(props.attemptId ?? "pending-attempt");
+      setStatusMsg(res.message);
+    } catch {
+      setStatusMsg("Still unable to reach GreenLeaf Pharmacy. Your pending check stays saved in this tab.");
+    } finally {
+      setChecking(false);
+    }
   }
   const isOffline = props.offline || props.status === "offline";
   return (

@@ -56,7 +56,7 @@ export function DoctorPrintSheetModal(props: {
         </div>
         <div className="cb-row cb-card-success" style={{ border: "1px solid var(--cb-success)" }}>
           <strong>GreenLeaf Pickup Code (Show at pharmacy counter)</strong>
-          <strong className="cb-mono" style={{ color: "var(--cb-action-text)" }}>{props.pickupCode ?? "GL-7K4M9P2X"}</strong>
+          <strong className="cb-mono" style={{ color: "var(--cb-action-text)" }}>{props.pickupCode ?? "No pickup hold reserved yet"}</strong>
         </div>
         {props.status === "error" && <div className="cb-card cb-card-danger" role="alert">Your medication list changed while preparing this sheet — please review your updated totals and try again.</div>}
         <div className="cb-stack" style={{ gap: 8 }}>

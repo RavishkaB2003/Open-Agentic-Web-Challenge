@@ -23,11 +23,11 @@ export function StaffVerifyModal(props: {
       return;
     }
     if (props.status === "error") {
-      setErrorMsg("Incorrect 4-digit PIN (2 attempts remaining before 15-minute counter lock).");
+      setErrorMsg("Incorrect 4-digit PIN. Please check the PIN and try again.");
       return;
     }
-    if (!overrideCode && (fullCode.trim().length < 6 || pin.trim().length !== 4)) {
-      setErrorMsg("Enter the customer's full pickup code and 4-digit PIN.");
+    if (fullCode.trim().length < 6 || (!overrideCode.trim() && pin.trim().length !== 4)) {
+      setErrorMsg("Enter the customer's full pickup code and either their 4-digit PIN or a manager override code.");
       return;
     }
     props.onComplete(props.ticket!.id, nextStatus);
