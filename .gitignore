@@ -1,0 +1,38 @@
+# Dependencies and tool caches
+node_modules/
+.pnp
+.pnp.js
+.cache/
+.turbo/
+
+# Test and build outputs
+coverage/
+dist/
+build/
+.next/
+out/
+output/
+tmp/
+
+# Environment and secret material
+.env*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
