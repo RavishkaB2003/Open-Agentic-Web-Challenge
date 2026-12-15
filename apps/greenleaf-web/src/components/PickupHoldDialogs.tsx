@@ -11,14 +11,15 @@ import {
 export type GreenLeafModal = "none" | "confirm" | "receipt" | "stock-updated";
 
 export function PickupHoldDialogs(props: {
-  modal: GreenLeafModal; status?: ViewStatus; offline?: boolean; attemptId?: string;
+  modal: GreenLeafModal; status?: ViewStatus; offline?: boolean; attemptId?: string; initialClaimCode?: string;
   onSubmitHold?: (input: { pin: string; attemptId: string }) => Promise<HoldOutcome>;
   onChangeModal: (next: GreenLeafModal) => void;
 }) {
-  const [pin, setPin] = useState("4829");
+  const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [claimCode, setClaimCode] = useState("GL-7K4M9P2X");
+  const [claimCode, setClaimCode] = useState(props.initialClaimCode ?? "");
+  const [submitNotice, setSubmitNotice] = useState<{ tone: "danger" | "warning"; message: string } | null>(null);
   useEscapeClose(props.modal !== "none", () => props.onChangeModal("none"));
   if (props.modal === "none") return null;
 
@@ -30,7 +31,7 @@ export function PickupHoldDialogs(props: {
     return <PickupHoldEmptyNotice onClose={() => props.onChangeModal("none")} />;
   }
   if (props.modal === "receipt") {
-    return <PickupHoldReceiptDialog claimCode={claimCode} onClose={() => props.onChangeModal("none")} />;
+    return <PickupHoldReceiptDialog claimCode={claimCode || "Pending confirmation"} onClose={() => props.onChangeModal("none")} />;
   }
   if (props.modal === "stock-updated") {
     return <StockUpdatedDialog onReview={() => props.onChangeModal("confirm")} onCancel={() => props.onChangeModal("none")} />;
@@ -39,11 +40,19 @@ export function PickupHoldDialogs(props: {
   async function handleConfirm() {
     if (submitting || pin.length !== 4) return;
     setSubmitting(true);
-    const runner = props.onSubmitHold ?? submitPickupHoldRequest;
-    const out = await runner({ pin, attemptId: props.attemptId ?? `att-${Date.now()}` });
-    setSubmitting(false);
-    if (out.kind === "stock_updated") props.onChangeModal("stock-updated");
-    else if (out.kind === "confirmed") { setClaimCode(out.code); props.onChangeModal("receipt"); }
+    setSubmitNotice(null);
+    try {
+      const runner = props.onSubmitHold ?? submitPickupHoldRequest;
+      const out = await runner({ pin, attemptId: props.attemptId ?? `att-${Date.now()}` });
+      if (out.kind === "stock_updated") props.onChangeModal("stock-updated");
+      else if (out.kind === "confirmed") { setClaimCode(out.code); props.onChangeModal("receipt"); }
+      else if (out.kind === "pending_202") setSubmitNotice({ tone: "warning", message: out.message });
+      else setSubmitNotice({ tone: "danger", message: out.message });
+    } catch {
+      setSubmitNotice({ tone: "danger", message: "Unable to reach GreenLeaf Pharmacy. Check your connection and try again." });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -56,6 +65,11 @@ export function PickupHoldDialogs(props: {
           <strong style={{ color: "var(--cb-action-text)" }}>Total at Pickup: $15.80 (Held for 24 Hours)</strong>
         </div>
         {props.offline && <p className="cb-muted" role="status">You are offline — reconnect to confirm your pickup hold.</p>}
+        {submitNotice && (
+          <div className={`cb-card ${submitNotice.tone === "warning" ? "cb-card-warning" : "cb-card-danger"}`} role="alert">
+            {submitNotice.message}
+          </div>
+        )}
         <label className="cb-stack" style={{ gap: 6 }}><strong>Choose a 4-digit Pickup PIN (required at pharmacy counter)</strong>
           <div className="cb-inline">
             <input className="cb-input cb-mono" style={{ flex: 1 }} inputMode="numeric" maxLength={4} type={showPin ? "text" : "password"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />

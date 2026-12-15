@@ -28,7 +28,9 @@ const API_BASE =
     : "";
 
 export async function submitPickupHoldRequest(input: { pin: string; attemptId: string }): Promise<HoldOutcome> {
-  if (!API_BASE) return { kind: "confirmed", code: "GL-7K4M9P2X", totalCents: 1580 };
+  if (!API_BASE) {
+    return { kind: "error", message: "GreenLeaf reservation service is not configured right now. Please try again later." };
+  }
   try {
     const res = await fetch(`${API_BASE}/api/pharmacy/reservations`, {
       method: "POST",
@@ -39,7 +41,10 @@ export async function submitPickupHoldRequest(input: { pin: string; attemptId: s
     if (res.status === 202) return { kind: "pending_202", message: "Your hold is still finishing at GreenLeaf Pharmacy." };
     if (!res.ok) return { kind: "error", message: "Unable to complete pickup hold right now. Please try again." };
     const data = (await res.json()) as { reservationCode?: string; lockedTotalCents?: number };
-    return { kind: "confirmed", code: data.reservationCode || "GL-7K4M9P2X", totalCents: data.lockedTotalCents || 1580 };
+    if (!data.reservationCode || typeof data.lockedTotalCents !== "number") {
+      return { kind: "error", message: "Unexpected response from GreenLeaf Pharmacy. Please check your hold status before retrying." };
+    }
+    return { kind: "confirmed", code: data.reservationCode, totalCents: data.lockedTotalCents };
   } catch {
     return { kind: "error", message: "Unable to reach GreenLeaf Pharmacy. Check your connection and try again." };
   }
