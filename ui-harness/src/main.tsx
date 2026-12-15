@@ -1,10 +1,12 @@
 // @ui-harness
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "./tokens.css";
-import "./components.css";
+import "@carebasket/ui-kit/styles.css";
+import "./harness.css";
 import { HarnessApp } from "./HarnessApp";
 
 createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><HarnessApp /></React.StrictMode>
+  <React.StrictMode>
+    <HarnessApp />
+  </React.StrictMode>
 );
