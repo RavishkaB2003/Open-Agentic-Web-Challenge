@@ -5,7 +5,7 @@ import { PickupHoldDialogs, type GreenLeafModal } from "./PickupHoldDialogs";
 
 export function GreenLeafCustomer(props: {
   status?: ViewStatus; compact?: boolean; initialModal?: GreenLeafModal;
-  items?: readonly ShelfItem[]; attemptId?: string;
+  items?: readonly ShelfItem[]; attemptId?: string; initialClaimCode?: string;
   onSubmitHold?: (input: { pin: string; attemptId: string }) => Promise<HoldOutcome>;
 }) {
   const status = props.status ?? "default";
@@ -50,7 +50,7 @@ export function GreenLeafCustomer(props: {
           </aside>
         </div>
       </main>
-      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} attemptId={props.attemptId} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
+      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} attemptId={props.attemptId} initialClaimCode={props.initialClaimCode} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
     </div>
   );
 }

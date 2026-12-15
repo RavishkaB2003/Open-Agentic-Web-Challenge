@@ -74,7 +74,7 @@ function HarnessInner() {
             <CareBasketWorkspace status={state} compact={viewport === "mobile"}
               onOpenPermission={() => setPermOpen(true)} onOpenPrintSheet={() => setPrintOpen(true)} onOpenReserve={() => setScreen("SCR-007-CONF")} />
             <PermissionPromptModal open={permOpen} onClose={() => setPermOpen(false)} />
-            <DoctorPrintSheetModal open={printOpen} status={state} requireConfirm={state === "destructive-confirm"} onClose={() => setPrintOpen(false)} />
+            <DoctorPrintSheetModal open={printOpen} status={state} requireConfirm={state === "destructive-confirm"} pickupCode="GL-7K4M9P2X" onClose={() => setPrintOpen(false)} />
             <HoldStatusPendingModal open={recoveryOpen} status={state} offline={state === "offline"}
               onCheckStatus={(id) => checkPendingHoldStatus(id, "found")} onClose={() => setRecoveryOpen(false)} />
           </>
@@ -85,7 +85,7 @@ function HarnessInner() {
         {screen === "SCR-006-STAFF" && <GreenLeafStaff key="staff" status={state} compact={viewport === "mobile"} initialVerifyOpen={state === "destructive-confirm" || state === "error" || state === "permission-denied"} />}
         {screen === "SCR-007-CONF" && <GreenLeafCustomer key="conf" status={state} compact={viewport === "mobile"} initialModal="confirm"
           onSubmitHold={(i) => submitPickupHold({ ...i, simulate: state === "error" ? "409" : "ok" })} />}
-        {screen === "SCR-007-RCPT" && <GreenLeafCustomer key="rcpt" status={state} compact={viewport === "mobile"} initialModal="receipt" />}
+        {screen === "SCR-007-RCPT" && <GreenLeafCustomer key="rcpt" status={state} compact={viewport === "mobile"} initialModal="receipt" initialClaimCode="GL-7K4M9P2X" />}
       </div>
     </div>
   );
