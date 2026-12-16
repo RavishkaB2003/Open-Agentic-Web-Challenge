@@ -1,0 +1,17 @@
+{
+  "name": "@carebasket/privacy-firewall",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@carebasket/contracts": "*"
+  }
+}
