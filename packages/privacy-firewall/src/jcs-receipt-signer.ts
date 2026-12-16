@@ -19,9 +19,16 @@ export interface SignedPrivacyReceipt {
   sha256Digest: string;
 }
 
+const VALID_DECISIONS = new Set<string>(["ALLOW_ONCE", "ALWAYS_ALLOW_SESSION", "DECLINED", "FIREWALL_BLOCKED"]);
+const SHA256_RE = /^[a-f0-9]{64}$/;
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 function serializeJcs(value: unknown, depth: number): string {
   if (depth < 0) throw new RangeError("JCS canonicalization exceeded maximum depth");
   if (value === null) return "null";
+  if (typeof value === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function") {
+    return serializeJcs((value as { toJSON: () => unknown }).toJSON(), depth - 1);
+  }
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new RangeError("JCS does not permit NaN or Infinity");
@@ -29,7 +36,7 @@ function serializeJcs(value: unknown, depth: number): string {
   }
   if (typeof value === "string") return JSON.stringify(value);
   if (Array.isArray(value)) {
-    const items = value.map((v) => (v === undefined || typeof v === "function" || typeof v === "symbol" ? "null" : serializeJcs(v, depth - 1)));
+    const items = Array.from(value, (v) => (v === undefined || typeof v === "function" || typeof v === "symbol" ? "null" : serializeJcs(v, depth - 1)));
     return `[${items.join(",")}]`;
   }
   if (typeof value === "object") {
@@ -63,20 +70,36 @@ export async function sealPrivacyReceipt(
   return { ...preimage, canonicalPreimageJson, sha256Digest };
 }
 
-export async function verifyPrivacyReceipt(receipt: SignedPrivacyReceipt): Promise<boolean> {
-  const preimage = {
-    schemaVersion: receipt.schemaVersion,
-    generatedAtIso: receipt.generatedAtIso,
-    zeroPiiConfirmed: receipt.zeroPiiConfirmed,
-    ledgerEntries: receipt.ledgerEntries,
-  };
-  const recomputedCanonical = canonicalizeJcs(preimage);
-  if (recomputedCanonical !== receipt.canonicalPreimageJson) return false;
-  const recomputedDigest = await sha256Hex(recomputedCanonical);
-  if (recomputedDigest.length !== receipt.sha256Digest.length) return false;
-  let diff = 0;
-  for (let i = 0; i < recomputedDigest.length; i += 1) {
-    diff |= recomputedDigest.charCodeAt(i) ^ receipt.sha256Digest.charCodeAt(i);
+function isValidLedgerEntry(e: unknown): e is PrivacyLedgerEntry {
+  if (!e || typeof e !== "object") return false;
+  const x = e as Record<string, unknown>;
+  return (
+    typeof x.seq === "number" && Number.isInteger(x.seq) && x.seq >= 1 &&
+    typeof x.timestampIso === "string" && ISO_RE.test(x.timestampIso) &&
+    typeof x.destinationOrigin === "string" && /^https?:\/\//i.test(x.destinationOrigin) &&
+    typeof x.actionOrPeerName === "string" && x.actionOrPeerName.length > 0 &&
+    typeof x.outboundPayload === "string" && x.outboundPayload.length <= 140 &&
+    Array.isArray(x.withheldSlyDataFields) && x.withheldSlyDataFields.every((f) => typeof f === "string") &&
+    typeof x.consentDecision === "string" && VALID_DECISIONS.has(x.consentDecision)
+  );
+}
+
+export async function verifyPrivacyReceipt(receipt: unknown): Promise<boolean> {
+  try {
+    if (!receipt || typeof receipt !== "object") return false;
+    const r = receipt as Record<string, unknown>;
+    if (r.schemaVersion !== 1 || r.zeroPiiConfirmed !== true) return false;
+    if (typeof r.generatedAtIso !== "string" || !ISO_RE.test(r.generatedAtIso)) return false;
+    if (!Array.isArray(r.ledgerEntries) || !r.ledgerEntries.every(isValidLedgerEntry)) return false;
+    if (typeof r.canonicalPreimageJson !== "string" || typeof r.sha256Digest !== "string" || !SHA256_RE.test(r.sha256Digest)) return false;
+    const preimage = { schemaVersion: 1, generatedAtIso: r.generatedAtIso, zeroPiiConfirmed: true, ledgerEntries: r.ledgerEntries };
+    const recomputedCanonical = canonicalizeJcs(preimage);
+    if (recomputedCanonical !== r.canonicalPreimageJson) return false;
+    const recomputedDigest = await sha256Hex(recomputedCanonical);
+    let diff = 0;
+    for (let i = 0; i < recomputedDigest.length; i += 1) diff |= recomputedDigest.charCodeAt(i) ^ r.sha256Digest.charCodeAt(i);
+    return diff === 0;
+  } catch {
+    return false;
   }
-  return diff === 0;
 }
