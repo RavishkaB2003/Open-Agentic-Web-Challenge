@@ -1,0 +1,25 @@
+{
+  "name": "@carebasket/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./common": "./src/common.ts",
+    "./drugs": "./src/drugs.ts",
+    "./pharmacy": "./src/pharmacy.ts",
+    "./llm": "./src/llm.ts",
+    "./mcp": "./src/mcp.ts",
+    "./agent-actions": "./src/agent-actions.ts",
+    "./cruse": "./src/cruse.ts",
+    "./receipt": "./src/receipt.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/contracts.test.mjs",
+    "verify:compat": "node --experimental-strip-types --test tests/compat.test.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  }
+}
