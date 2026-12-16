@@ -38,7 +38,7 @@ Exact token: `APPROVE_CHANGE <change-id> <change-digest>`
 
 ## CR-001 — Upgrade Schema Validation Dependency from Zod 3.x to `zod@^4.6.7`
 
-- Status: APPROVED
+- Status: VERIFIED
 - Baseline digest: `sha256:28e9eada8a07973f7d07a292e6c7710a53f4421e1e6b7f251aef4e26c2bb446c`
 - Requested by/at: `user-project-owner` / `2026-12-16T05:20:00Z`
 - Business rationale: Independent Code Evaluation of `MOD-001` (`artifacts/RUN-MOD-001/code-audit.json`, finding `FND-M1-005`) flagged `npm audit --omit=dev` failing with 1 High-severity vulnerability (`GHSA-mrhx-c7xc-m3w5`: Zod `<4.6.6` can exhaust memory while validating oversized constrained collections). Upgrading early while only `MOD-001` (`packages/contracts`) consumes `zod` eliminates supply-chain debt cleanly before `MOD-004`..`MOD-006` depend on it.
