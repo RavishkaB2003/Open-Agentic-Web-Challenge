@@ -35,6 +35,8 @@ test("PRIV-006 / UAC-015 sealPrivacyReceipt and verifyPrivacyReceipt match @care
   assert.equal(await verifyPrivacyReceipt({ ...receipt, sha256Digest: "0".repeat(64) }), false);
   assert.equal(await verifyPrivacyReceipt({ ...receipt, zeroPiiConfirmed: false }), false);
   assert.equal(await verifyPrivacyReceipt({ ...receipt, schemaVersion: 999 }), false);
+  assert.equal(await verifyPrivacyReceipt({ ...receipt, extraField: "injected" }), false);
+  assert.equal(await verifyPrivacyReceipt({ ...receipt, generatedAtIso: "2026-99-99T00:00:00Z" }), false);
   assert.equal(await verifyPrivacyReceipt(null), false);
   assert.equal(
     await verifyPrivacyReceipt({ ...receipt, ledgerEntries: [{ ...receipt.ledgerEntries[0], outboundPayload: "tampered" }] }),

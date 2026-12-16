@@ -27,10 +27,10 @@ test("UAC-003 / ISO-10 strips labeled headers, greetings, DOB, MRN, phone, email
 });
 
 test("multiline headers, Last/First names, single salutations, and 2900+ dense spans stay <=50ms", () => {
-  const multi = "PATIENT: Carter, Evelyn\nMetformin 500 mg ER\nDear Evelyn,\nSigned: Dr. Priya Nair\nLipitor 20 mg DR";
+  const multi = "PATIENT: Carter, Evelyn\nAddress: 742 Evergreen Terrace Dr Apt 4B\nMetformin 500 mg ER\nDear Evelyn,\nSigned: Dr. Priya Nair\nLipitor 20 mg DR";
   const r = redactClinicalNoteTransient(multi, ALLOWLIST);
   assert.deepEqual(r.matchedRxcuis, ["617318", "861007"]);
-  assert.ok(!r.redactedPreview.includes("Carter") && !r.redactedPreview.includes("Evelyn") && !r.redactedPreview.includes("Priya"));
+  assert.ok(!r.redactedPreview.includes("Carter") && !r.redactedPreview.includes("Evelyn") && !r.redactedPreview.includes("Priya") && !r.redactedPreview.includes("Evergreen"));
   const dense = Array.from({ length: 2900 }, (_, i) => `$${1000 + i}`).join(" ");
   const perf = redactClinicalNoteTransient(dense, ALLOWLIST);
   assert.ok(perf.durationMs <= 50, `dense redaction exceeded 50ms: ${perf.durationMs}ms`);

@@ -36,6 +36,13 @@ test("ISO-14 key-aware RxCUI context permits matching rxcui while blocking incom
   assert.equal(evaluateEgressPayload('{"__proto__":{"rxcuis":["31407"]}}', sly).allowed, false);
   assert.equal(evaluateEgressPayload('{"rxcuis":["88219"]}', { redactedPiiSpans: ["88219"] }).allowed, false);
   assert.equal(evaluateEgressPayload("Income \uff13\uff11\uff14\uff10\uff17", sly).allowed, false);
+  assert.equal(evaluateEgressPayload("Stock+price: 861007x30 income 31407", sly).allowed, false);
+  assert.equal(evaluateEgressPayload("Prices+help: My income is 31,407", sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"q":"123\\u002d45-6789"}', sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"q":"\\u002428,500"}', sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"q":"Allergic to \\u0050enicillin"}', sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"rxcuis":["8\\u0038219"]}', { redactedPiiSpans: ["88219"] }).allowed, false);
+  assert.equal(evaluateEgressPayload("Lookup Evelyn\u200bCarter and Penicil\u00ADlin rash", sly).allowed, false);
 });
 
 test("ISO-01 blocks sly_data allergies, redacted spans, and deep JSON nesting", () => {
