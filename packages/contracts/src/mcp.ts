@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasUniqueStrings, RxCuiSchema } from "./common.ts";
+import { hasUniqueStrings, RxCuiSchema, SafeRecordSchema, SafeUnknownSchema } from "./common.ts";
 import { FplBracketSchema, InsuranceTierSchema } from "./drugs.ts";
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26" as const;
@@ -16,20 +16,20 @@ export const JsonRpcIdSchema = z.union([z.string().min(1).max(128), z.number().i
 export const JsonRpcRequestSchema = z.object({
   jsonrpc: z.literal("2.0"),
   id: JsonRpcIdSchema.optional(),
-  method: z.enum(["initialize", "notifications/initialized", "tools/list", "tools/call"]),
-  params: z.record(z.unknown()).optional(),
+  method: z.enum(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call"]),
+  params: SafeRecordSchema.optional(),
 }).strict();
 
 export const JsonRpcErrorSchema = z.object({
   code: z.number().int(),
   message: z.string().min(1).max(500),
-  data: z.unknown().optional(),
+  data: SafeUnknownSchema.optional(),
 }).strict();
 
 export const JsonRpcResponseSchema = z.object({
   jsonrpc: z.literal("2.0"),
   id: JsonRpcIdSchema.nullable(),
-  result: z.unknown().optional(),
+  result: SafeUnknownSchema.optional(),
   error: JsonRpcErrorSchema.optional(),
 }).strict().refine(
   (v) => (v.result !== undefined) !== (v.error !== undefined),
@@ -55,7 +55,7 @@ export const CivicRxMatchSubsidiesInputSchema = z.object({
 
 export const McpToolCallParamsSchema = z.object({
   name: McpToolNameSchema,
-  arguments: z.record(z.unknown()).default({}),
+  arguments: SafeRecordSchema.default({}),
 }).strict();
 
 export type McpToolName = z.infer<typeof McpToolNameSchema>;

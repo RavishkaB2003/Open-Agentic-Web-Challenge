@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ClaimCodeSchema,
+  hasUniqueStrings,
   IsoTimestampSchema,
   MaskedClaimCodeSchema,
   MoneyCentsSchema,
@@ -49,7 +50,8 @@ export const ReservationReceiptDtoSchema = z.object({
   pharmacyId: z.string().min(2).max(64),
   status: HoldStatusSchema,
   counterInitials: CounterInitialsSchema.nullable(),
-  lineItems: z.array(ReservationLineItemSchema).min(1).max(12),
+  lineItems: z.array(ReservationLineItemSchema).min(1).max(12)
+    .refine((items) => hasUniqueStrings(items.map((i) => i.rxcui)), "Duplicate rxcui lineItems are forbidden"),
   lockedTotalCents: z.number().int().min(DISPENSING_FEE_CENTS),
   version: PositiveVersionSchema,
   createdAt: IsoTimestampSchema,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UuidV4Schema } from "./common.ts";
+import { SafeRecordSchema, UuidV4Schema } from "./common.ts";
 
 export const CANONICAL_LLM_MODEL = "alibaba/qwen3.8-flash" as const;
 export const MAX_LLM_MESSAGES = 32 as const;
@@ -30,8 +30,8 @@ export const LlmChatCompletionRequestSchema = z.object({
   stream: z.boolean().optional(),
   temperature: z.number().min(0).max(2).optional(),
   max_tokens: z.number().int().min(1).max(MAX_LLM_TOKENS).optional(),
-  tools: z.array(z.record(z.unknown())).max(32).optional(),
-  tool_choice: z.union([z.string().max(64), z.record(z.unknown())]).optional(),
+  tools: z.array(SafeRecordSchema).max(32).optional(),
+  tool_choice: z.union([z.string().max(64), SafeRecordSchema]).optional(),
 }).strict();
 
 export const ModelAliasMapSchema = z.object({
@@ -50,7 +50,7 @@ export const LlmSseDeltaChunkSchema = z.object({
     delta: z.object({
       role: LlmRoleSchema.optional(),
       content: z.string().nullable().optional(),
-      tool_calls: z.array(z.record(z.unknown())).optional(),
+      tool_calls: z.array(SafeRecordSchema).optional(),
     }).strict(),
     finish_reason: z.enum(["stop", "length", "tool_calls", "content_filter"]).nullable().optional(),
   }).strict()).min(1),

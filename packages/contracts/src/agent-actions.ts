@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasUniqueStrings, MoneyCentsSchema, PositiveVersionSchema, RxCuiSchema, UuidV4Schema } from "./common.ts";
+import { hasUniqueStrings, MoneyCentsSchema, PositiveVersionSchema, RxCuiSchema, SafeUnknownSchema, UuidV4Schema } from "./common.ts";
 
 export const ACTION_EFFECTS = ["read", "write", "irreversible"] as const;
 export const WEBSITE_ACTION_NAMES = [
@@ -43,7 +43,7 @@ export const PendingDiffProposalSchema = z.object({
 }).strict();
 
 export const WebsiteActionResultSchema = z.union([
-  z.object({ ok: z.literal(true), data: z.unknown() }).strict(),
+  z.object({ ok: z.literal(true), data: SafeUnknownSchema }).strict(),
   z.object({ ok: z.literal(false), errorCode: ActionRefusalCodeSchema, message: z.string().min(1).max(300) }).strict(),
 ]);
 
