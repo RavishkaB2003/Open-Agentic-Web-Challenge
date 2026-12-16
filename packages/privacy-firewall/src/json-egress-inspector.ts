@@ -2,16 +2,16 @@ const RXCUI_KEY_RE = /^(?:rxcuis?|rxcuiList|fromRxcui|toRxcui|toGenericRxcui)$/i
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const RXCUI_VAL_RE = /^[0-9]{2,12}$/;
 
-function hasDuplicateOrUnsafeJsonKeys(raw: string, maxDepth = 16): boolean {
+function inspectRawJsonKeys(raw: string, maxDepth = 16): "MAX_DEPTH_EXCEEDED" | "UNSAFE_JSON_STRUCTURE" | null {
   const stack: Array<{ kind: "obj" | "arr"; keys?: Set<string>; expectKey?: boolean }> = [];
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i];
     if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") continue;
     if (ch === "{") {
-      if (stack.length > maxDepth) return true;
+      if (stack.length > maxDepth) return "MAX_DEPTH_EXCEEDED";
       stack.push({ kind: "obj", keys: new Set(), expectKey: true });
     } else if (ch === "[") {
-      if (stack.length > maxDepth) return true;
+      if (stack.length > maxDepth) return "MAX_DEPTH_EXCEEDED";
       stack.push({ kind: "arr" });
     } else if (ch === "}" || ch === "]") {
       stack.pop();
@@ -24,14 +24,14 @@ function hasDuplicateOrUnsafeJsonKeys(raw: string, maxDepth = 16): boolean {
       const top = stack[stack.length - 1];
       if (top?.kind === "obj" && top.expectKey) {
         let key: string;
-        try { key = JSON.parse(raw.slice(i, j + 1)) as string; } catch { return true; }
-        if (FORBIDDEN_KEYS.has(key) || top.keys!.has(key)) return true;
+        try { key = JSON.parse(raw.slice(i, j + 1)) as string; } catch { return "UNSAFE_JSON_STRUCTURE"; }
+        if (FORBIDDEN_KEYS.has(key) || top.keys!.has(key)) return "UNSAFE_JSON_STRUCTURE";
         top.keys!.add(key);
       }
       i = j;
     }
   }
-  return false;
+  return null;
 }
 
 function collectIncomeInspectable(node: unknown, out: string[], depth: number, underRxcuiKey: boolean): boolean {
@@ -70,7 +70,8 @@ export function extractIncomeInspectableText(normalized: string): { ok: true; te
     }
     return { ok: true, text: safe };
   }
-  if (hasDuplicateOrUnsafeJsonKeys(trimmed)) return { ok: false, reason: "UNSAFE_JSON_STRUCTURE" };
+  const rawIssue = inspectRawJsonKeys(trimmed);
+  if (rawIssue !== null) return { ok: false, reason: rawIssue };
   try {
     const parsed: unknown = JSON.parse(trimmed);
     const chunks: string[] = [];
