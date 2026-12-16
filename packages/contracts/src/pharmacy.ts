@@ -52,10 +52,10 @@ export const UpdateHoldStatusRequestSchema = z.object({
   expectedVersion: PositiveVersionSchema,
 }).strict().superRefine((val, ctx) => {
   if (val.verificationMode === "CUSTOMER_PIN" && !val.pin) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["pin"], message: "4-digit PIN is required for CUSTOMER_PIN mode" });
+    ctx.addIssue({ code: "custom", path: ["pin"], message: "4-digit PIN is required for CUSTOMER_PIN mode" });
   }
   if (val.targetStatus === "UNLOCK" && val.verificationMode !== "PHARMACIST_OVERRIDE") {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["verificationMode"], message: "UNLOCK requires PHARMACIST_OVERRIDE" });
+    ctx.addIssue({ code: "custom", path: ["verificationMode"], message: "UNLOCK requires PHARMACIST_OVERRIDE" });
   }
 });
 

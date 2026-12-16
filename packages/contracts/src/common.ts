@@ -53,20 +53,20 @@ export function hasUniqueStrings(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
 }
 
-export function withSafeKeys<T extends z.ZodTypeAny>(schema: T) {
+export function withSafeKeys<T extends z.ZodType>(schema: T) {
   return z
     .unknown()
     .superRefine((raw, ctx) => {
       const unsafe = findUnsafeObjectKey(raw);
       if (unsafe !== null) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Unsafe key "${unsafe}" is forbidden` });
+        ctx.addIssue({ code: "custom", message: `Unsafe key "${unsafe}" is forbidden` });
       }
     })
     .pipe(schema);
 }
 
 export const SafeUnknownSchema = withSafeKeys(z.unknown());
-export const SafeRecordSchema = withSafeKeys(z.record(z.unknown()));
+export const SafeRecordSchema = withSafeKeys(z.record(z.string(), z.unknown()));
 
 export const ErrorEnvelopeSchema = z
   .object({

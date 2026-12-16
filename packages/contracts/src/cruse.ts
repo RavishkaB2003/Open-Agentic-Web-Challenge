@@ -34,7 +34,7 @@ export const CruseTableSchema = z.object({
     header: z.string().min(1).max(80),
     numeric: z.boolean().optional(),
   }).strict()).min(1).max(8),
-  rows: z.array(withSafeKeys(z.record(z.string().max(200)))).max(50),
+  rows: z.array(withSafeKeys(z.record(z.string(), z.string().max(200)))).max(50),
 }).strict();
 
 export const CruseFormFieldSchema = z.object({
