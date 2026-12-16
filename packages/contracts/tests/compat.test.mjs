@@ -20,15 +20,22 @@ import {
 const UUID = "22222222-2222-4222-8222-222222222222";
 const ISO = "2026-12-16T04:00:00Z";
 
-test("compat: ErrorEnvelope supports all 18 canonical ErrorCodes", () => {
+test("compat: ErrorEnvelope supports all 18 canonical ErrorCodes and 409 currentResource", () => {
   assert.equal(ERROR_CODES.length, 18);
   for (const code of ERROR_CODES) {
     assert.equal(ErrorEnvelopeSchema.safeParse({ error: { code, message: "Test error", correlationId: UUID } }).success, true);
   }
+  assert.equal(ErrorEnvelopeSchema.safeParse({
+    error: {
+      code: "OCC_VERSION_CONFLICT", message: "Version mismatch", correlationId: UUID,
+      currentResource: { rxcui: "617310", version: 2, availableUnits: 240 },
+    },
+  }).success, true);
 });
 
-test("compat: MCP 2025-03-26 JSON-RPC and CivicRx tool schemas validate cleanly", () => {
+test("compat: MCP 2025-03-26 JSON-RPC (incl. ping) and CivicRx tool schemas validate cleanly", () => {
   assert.equal(MCP_PROTOCOL_VERSION, "2025-03-26");
+  assert.equal(JsonRpcRequestSchema.safeParse({ jsonrpc: "2.0", id: 0, method: "ping" }).success, true);
   assert.equal(JsonRpcRequestSchema.safeParse({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "civicrx_lookup_equivalence" } }).success, true);
   assert.equal(JsonRpcResponseSchema.safeParse({ jsonrpc: "2.0", id: 1, result: { ok: true } }).success, true);
   assert.equal(JsonRpcResponseSchema.safeParse({ jsonrpc: "2.0", id: 1, result: {}, error: { code: -32600, message: "both" } }).success, false);
