@@ -18,7 +18,8 @@ export type SeededInventoryRxcui = (typeof SEEDED_INVENTORY_RXCUIS)[number];
 const FORBIDDEN_PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export function findUnsafeObjectKey(value: unknown, maxDepth = 16): string | null {
-  if (maxDepth < 0 || value === null || typeof value !== "object") return null;
+  if (value === null || typeof value !== "object") return null;
+  if (maxDepth < 0) return "<max-depth-exceeded>";
   if (Array.isArray(value)) {
     for (const item of value) {
       const hit = findUnsafeObjectKey(item, maxDepth - 1);
