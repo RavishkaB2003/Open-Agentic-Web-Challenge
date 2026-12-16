@@ -27,13 +27,23 @@ test("ISO-14 key-aware RxCUI context permits matching rxcui while blocking incom
 
   const nonNumericUnderRxcui = evaluateEgressPayload('{"rxcuis":["$31407"]}', sly);
   assert.equal(nonNumericUnderRxcui.allowed, false);
+
+  assert.deepEqual(evaluateEgressPayload('{"fromRxcui":"31407","toGenericRxcui":"314076"}', sly), { allowed: true });
+  assert.deepEqual(evaluateEgressPayload("Stock+price: 31407x30", sly), { allowed: true });
+  assert.deepEqual(evaluateEgressPayload("Check safety: Metformin 500mg", { householdIncomeUsd: 500 }), { allowed: true });
+  assert.equal(evaluateEgressPayload('{"income":28500.75}', { householdIncomeUsd: 28500.75 }).allowed, false);
+  assert.equal(evaluateEgressPayload('{"a":"Evelyn Carter SSN 123-45-6789 $28,500","a":"ok"}', sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"__proto__":{"rxcuis":["31407"]}}', sly).allowed, false);
+  assert.equal(evaluateEgressPayload('{"rxcuis":["88219"]}', { redactedPiiSpans: ["88219"] }).allowed, false);
+  assert.equal(evaluateEgressPayload("Income \uff13\uff11\uff14\uff10\uff17", sly).allowed, false);
 });
 
 test("ISO-01 blocks sly_data allergies, redacted spans, and deep JSON nesting", () => {
-  const sly = { allergies: ["Penicillin"], redactedPiiSpans: ["Evelyn Carter"], catalogDrugTokens: ["Penicillin"] };
-  assert.equal(evaluateEgressPayload("Check Penicillin 500mg price", sly).allowed, true);
-  assert.equal(evaluateEgressPayload("Patient allergic to Penicillin", sly).allowed, false);
-  assert.equal(evaluateEgressPayload("Lookup for Evelyn Carter", sly).allowed, false);
+  const sly = { allergies: ["NONE", "Penicillin", "Sulfa (sulfonamides)"], redactedPiiSpans: ["Evelyn Carter"], catalogDrugTokens: ["Penicillin"] };
+  assert.equal(evaluateEgressPayload("Check none needed for Penicillin 500mg", sly).allowed, true);
+  assert.equal(evaluateEgressPayload("Patient rash from Penicil\u200blin", sly).allowed, false);
+  assert.equal(evaluateEgressPayload("Avoid sulfonamides due to swelling", sly).allowed, false);
+  assert.equal(evaluateEgressPayload("Lookup for Evelyn  Carter", sly).allowed, false);
 
   let deep = '{"a":1}';
   for (let i = 0; i < 18; i += 1) deep = `{"x":${deep}}`;
