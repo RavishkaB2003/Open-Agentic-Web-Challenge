@@ -70,12 +70,17 @@ export async function sealPrivacyReceipt(
   return { ...preimage, canonicalPreimageJson, sha256Digest };
 }
 
+function isValidIso(s: unknown): s is string {
+  return typeof s === "string" && ISO_RE.test(s) && !Number.isNaN(Date.parse(s));
+}
+
 function isValidLedgerEntry(e: unknown): e is PrivacyLedgerEntry {
   if (!e || typeof e !== "object") return false;
   const x = e as Record<string, unknown>;
+  if (Object.keys(x).length !== 7) return false;
   return (
     typeof x.seq === "number" && Number.isInteger(x.seq) && x.seq >= 1 &&
-    typeof x.timestampIso === "string" && ISO_RE.test(x.timestampIso) &&
+    isValidIso(x.timestampIso) &&
     typeof x.destinationOrigin === "string" && /^https?:\/\//i.test(x.destinationOrigin) &&
     typeof x.actionOrPeerName === "string" && x.actionOrPeerName.length > 0 &&
     typeof x.outboundPayload === "string" && x.outboundPayload.length <= 140 &&
@@ -88,8 +93,9 @@ export async function verifyPrivacyReceipt(receipt: unknown): Promise<boolean> {
   try {
     if (!receipt || typeof receipt !== "object") return false;
     const r = receipt as Record<string, unknown>;
+    if (Object.keys(r).length !== 6) return false;
     if (r.schemaVersion !== 1 || r.zeroPiiConfirmed !== true) return false;
-    if (typeof r.generatedAtIso !== "string" || !ISO_RE.test(r.generatedAtIso)) return false;
+    if (!isValidIso(r.generatedAtIso)) return false;
     if (!Array.isArray(r.ledgerEntries) || !r.ledgerEntries.every(isValidLedgerEntry)) return false;
     if (typeof r.canonicalPreimageJson !== "string" || typeof r.sha256Digest !== "string" || !SHA256_RE.test(r.sha256Digest)) return false;
     const preimage = { schemaVersion: 1, generatedAtIso: r.generatedAtIso, zeroPiiConfirmed: true, ledgerEntries: r.ledgerEntries };

@@ -14,7 +14,7 @@ export interface PiiMatch {
   bareValue: string;
 }
 
-const ZERO_WIDTH_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const ZERO_WIDTH_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
 const PHARMACOLOGY_MASKS: readonly RegExp[] = [
   /\b\d+(?:\.\d+)?[ \t]*(?:mg|mcg|ml|g|iu)[ \t]+(?:DR|ER|SR|XR|CR|IR|LA)\b/gi,
   /\bSt\.?[ \t]+John(?:'s)?[ \t]+Wort\b/gi,
@@ -32,6 +32,8 @@ const DIRECT_PATTERNS: ReadonlyArray<{ category: PiiCategory; regex: RegExp; gro
 
 const STREET_PATTERN =
   /\b\d{1,5}[ \t]+(?!(?:mg|mcg|ml|g|iu|tablets?|capsules?|per)\b)[A-Za-z0-9.]+(?:[ \t]+[A-Za-z0-9.]+){0,3}[ \t]+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Boulevard|Blvd\.?|Drive|Dr\.?|Lane|Ln\.?|Court|Ct\.?|Parkway|Pkwy\.?)\b/gi;
+
+export const DIRECT_PII_REDACT_RE = new RegExp(DIRECT_PATTERNS.map((p) => p.regex.source).join("|"), "gi");
 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,9 +68,12 @@ export function scanPiiPatterns(rawText: string, redactedPiiSpans: readonly stri
     }
   }
   const collapsed = text.replace(/\s+/g, " ").toLowerCase();
+  const compact = collapsed.replace(/\s+/g, "");
   for (const rawSpan of redactedPiiSpans) {
     const span = normalizeForSecurityScan(rawSpan).replace(/\s+/g, " ").trim();
-    if (span.length >= 3 && collapsed.includes(span.toLowerCase())) {
+    const spanLower = span.toLowerCase();
+    const spanCompact = spanLower.replace(/\s+/g, "");
+    if (span.length >= 3 && (collapsed.includes(spanLower) || (span.includes(" ") && compact.includes(spanCompact)))) {
       matches.push({ category: "REDACTED_SPAN", value: span, bareValue: span });
     }
   }
