@@ -1,5 +1,5 @@
 import { MAX_EGRESS_QUERY_CHARS } from "./compact-query-formatter.ts";
-import { extractIncomeInspectableText } from "./json-egress-inspector.ts";
+import { inspectEgressPayload } from "./json-egress-inspector.ts";
 import { escapeRegex, normalizeForSecurityScan, scanPiiPatterns } from "./pii-pattern-scanner.ts";
 
 export interface SlyDataContext {
@@ -58,19 +58,24 @@ export function evaluateEgressPayload(
   }
   const normalized = normalizeForSecurityScan(payload);
   const reasons = new Set<string>(scanPiiPatterns(normalized, sly.redactedPiiSpans).map((m) => m.category));
-  const incomeView = extractIncomeInspectableText(normalized);
-  if (!incomeView.ok) {
-    reasons.add(incomeView.reason);
+  const view = inspectEgressPayload(normalized);
+  const decodedNorm = view.ok && view.decodedText !== null ? normalizeForSecurityScan(view.decodedText) : null;
+  if (decodedNorm !== null) {
+    for (const m of scanPiiPatterns(decodedNorm, sly.redactedPiiSpans)) reasons.add(m.category);
+  }
+  if (!view.ok) {
+    reasons.add(view.reason);
   } else if (typeof sly.householdIncomeUsd === "number" && Number.isFinite(sly.householdIncomeUsd) && sly.householdIncomeUsd >= 1000) {
     const variants = buildIncomeVariants(sly.householdIncomeUsd).map(escapeRegex);
-    if (variants.length > 0 && new RegExp(`(?<!\\d)(?:${variants.join("|")})(?!\\d)`).test(incomeView.text)) {
+    if (variants.length > 0 && new RegExp(`(?<!\\d)(?:${variants.join("|")})(?!\\d)`).test(view.incomeText)) {
       reasons.add("SLY_INCOME");
     }
   }
   const catalogSet = new Set((sly.catalogDrugTokens ?? []).map((t) => normalizeForSecurityScan(t).toLowerCase()));
-  const hasAllergyCtx = ALLERGY_CTX_RE.test(normalized);
+  const allergyText = decodedNorm !== null ? `${normalized} ${decodedNorm}` : normalized;
+  const hasAllergyCtx = ALLERGY_CTX_RE.test(allergyText);
   for (const tok of expandAllergyTokens(sly.allergies ?? [])) {
-    if (new RegExp(`\\b${escapeRegex(tok)}\\b`, "i").test(normalized) && (hasAllergyCtx || !catalogSet.has(tok.toLowerCase()))) {
+    if (new RegExp(`\\b${escapeRegex(tok)}\\b`, "i").test(allergyText) && (hasAllergyCtx || !catalogSet.has(tok.toLowerCase()))) {
       reasons.add("SLY_ALLERGY");
     }
   }

@@ -1,6 +1,8 @@
 const RXCUI_KEY_RE = /^(?:rxcuis?|rxcuiList|fromRxcui|toRxcui|toGenericRxcui)$/i;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const RXCUI_VAL_RE = /^[0-9]{2,12}$/;
+const COMPACT_GREENLEAF_RE = /^Stock\+price: [0-9]{2,12}x(?:30|60|90)(?:,[0-9]{2,12}x(?:30|60|90)){0,5}$/;
+const COMPACT_CIVICRX_RE = /^Prices\+help: [0-9]{2,12}(?:,[0-9]{2,12}){0,5} (\([A-Z0-9_]+, [A-Z0-9_]+\))$/;
 
 function inspectRawJsonKeys(raw: string, maxDepth = 16): "MAX_DEPTH_EXCEEDED" | "UNSAFE_JSON_STRUCTURE" | null {
   const stack: Array<{ kind: "obj" | "arr"; keys?: Set<string>; expectKey?: boolean }> = [];
@@ -34,50 +36,60 @@ function inspectRawJsonKeys(raw: string, maxDepth = 16): "MAX_DEPTH_EXCEEDED" | 
   return null;
 }
 
-function collectIncomeInspectable(node: unknown, out: string[], depth: number, underRxcuiKey: boolean): boolean {
+function collectJsonText(node: unknown, incomeOut: string[], fullOut: string[], depth: number, underRxcuiKey: boolean): boolean {
   if (depth < 0) return false;
   if (node === null || node === undefined) return true;
   if (typeof node === "string") {
-    if (!underRxcuiKey || !RXCUI_VAL_RE.test(node)) out.push(node);
+    fullOut.push(node);
+    if (!underRxcuiKey || !RXCUI_VAL_RE.test(node)) incomeOut.push(node);
     return true;
   }
-  if (typeof node === "number" || typeof node === "boolean") { out.push(String(node)); return true; }
+  if (typeof node === "number" || typeof node === "boolean") {
+    const str = String(node);
+    fullOut.push(str);
+    incomeOut.push(str);
+    return true;
+  }
   if (Array.isArray(node)) {
     for (const item of node) {
       const canExempt = underRxcuiKey && typeof item === "string" && RXCUI_VAL_RE.test(item);
-      if (!collectIncomeInspectable(item, out, depth - 1, canExempt)) return false;
+      if (!collectJsonText(item, incomeOut, fullOut, depth - 1, canExempt)) return false;
     }
     return true;
   }
   if (typeof node === "object") {
     for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
       const isRxKey = RXCUI_KEY_RE.test(k);
-      if (!isRxKey) out.push(k);
+      fullOut.push(k);
+      if (!isRxKey) incomeOut.push(k);
       const allowExempt = isRxKey && (typeof v === "string" || Array.isArray(v));
-      if (!collectIncomeInspectable(v, out, depth - 1, allowExempt)) return false;
+      if (!collectJsonText(v, incomeOut, fullOut, depth - 1, allowExempt)) return false;
     }
   }
   return true;
 }
 
-export function extractIncomeInspectableText(normalized: string): { ok: true; text: string } | { ok: false; reason: string } {
+export function inspectEgressPayload(
+  normalized: string
+): { ok: true; incomeText: string; decodedText: string | null } | { ok: false; reason: string } {
   const trimmed = normalized.trim();
   const looksJson = (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"));
   if (!looksJson) {
-    let safe = normalized.replace(/\b\d+(?:\.\d+)?[ \t]*(?:mg|mcg|g|ml|iu|%)\b/gi, " ");
-    if (/^(?:Stock\+price|Prices\+help):[ \t]/.test(trimmed)) {
-      safe = safe.replace(/\b[0-9]{2,12}(?:x(?:30|60|90))?\b/g, " ");
-    }
-    return { ok: true, text: safe };
+    if (COMPACT_GREENLEAF_RE.test(trimmed)) return { ok: true, incomeText: "Stock+price:", decodedText: null };
+    const civicMatch = COMPACT_CIVICRX_RE.exec(trimmed);
+    if (civicMatch) return { ok: true, incomeText: `Prices+help: ${civicMatch[1]}`, decodedText: null };
+    const safe = normalized.replace(/\b\d+(?:\.\d+)?[ \t]*(?:mg|mcg|g|ml|iu|%)\b/gi, " ");
+    return { ok: true, incomeText: safe, decodedText: null };
   }
   const rawIssue = inspectRawJsonKeys(trimmed);
   if (rawIssue !== null) return { ok: false, reason: rawIssue };
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    const chunks: string[] = [];
-    if (!collectIncomeInspectable(parsed, chunks, 16, false)) return { ok: false, reason: "MAX_DEPTH_EXCEEDED" };
-    return { ok: true, text: chunks.join(" ") };
+    const incomeOut: string[] = [];
+    const fullOut: string[] = [];
+    if (!collectJsonText(parsed, incomeOut, fullOut, 16, false)) return { ok: false, reason: "MAX_DEPTH_EXCEEDED" };
+    return { ok: true, incomeText: incomeOut.join(" "), decodedText: fullOut.join(" ") };
   } catch {
-    return { ok: true, text: normalized };
+    return { ok: true, incomeText: normalized, decodedText: null };
   }
 }
