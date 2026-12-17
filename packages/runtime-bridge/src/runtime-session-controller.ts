@@ -17,6 +17,8 @@ export class RuntimeSessionController {
   private readonly bootAdapter: EngineBootAdapter;
   private readonly cruseSanitizer: CruseFormSanitizer;
   private engine: CognizantEngineHandle | null = null;
+  private bootPromise: Promise<void> | null = null;
+  private bootEpoch = 0;
   private readonly disposers: Array<() => void> = [];
   private activeTurnController: AbortController | null = null;
   private currentInvocationAgent: string;
@@ -40,17 +42,34 @@ export class RuntimeSessionController {
 
   async boot(): Promise<void> {
     if (this.engine) return;
-    const restoreTransport = this.interceptor.installScopedTransportHooks(this.peerGetTimeoutMs);
-    try {
-      const engine = await this.bootAdapter.boot(this.config);
-      const restoreConsent = this.interceptor.wrapEngineRequestConsent(engine, this.onUiConsent);
-      const unbindLifecycle = this.bootAdapter.bindLifecycleHandlers(engine, this.config);
-      this.disposers.push(restoreTransport, restoreConsent, unbindLifecycle);
-      this.engine = engine;
-    } catch (err) {
-      restoreTransport();
-      throw err;
-    }
+    if (this.bootPromise) return this.bootPromise;
+    const epoch = this.bootEpoch;
+    const promise = (async () => {
+      const localDisposers: Array<() => void> = [];
+      let bootedEngine: CognizantEngineHandle | null = null;
+      const teardownLocal = () => {
+        for (const fn of localDisposers.splice(0).reverse()) fn();
+        bootedEngine?.destroy?.();
+        bootedEngine = null;
+      };
+      try {
+        localDisposers.push(this.interceptor.installScopedTransportHooks(this.peerGetTimeoutMs));
+        bootedEngine = await this.bootAdapter.boot(this.config);
+        if (this.bootEpoch !== epoch) { teardownLocal(); return; }
+        localDisposers.push(this.interceptor.wrapEngineRequestConsent(bootedEngine, this.onUiConsent));
+        localDisposers.push(this.bootAdapter.bindLifecycleHandlers(bootedEngine, this.config));
+        if (this.bootEpoch !== epoch) { teardownLocal(); return; }
+        this.disposers.push(...localDisposers);
+        this.engine = bootedEngine;
+      } catch (err) {
+        teardownLocal();
+        throw err;
+      } finally {
+        if (this.bootEpoch === epoch) this.bootPromise = null;
+      }
+    })();
+    this.bootPromise = promise;
+    return promise;
   }
 
   async submitTurn(promptText: string): Promise<SanitizedTurnOutcome> {
@@ -80,6 +99,8 @@ export class RuntimeSessionController {
   getEngine(): CognizantEngineHandle | null { return this.engine; }
 
   destroy(): void {
+    this.bootEpoch += 1;
+    this.bootPromise = null;
     this.cancelActiveTurn();
     for (const fn of this.disposers.splice(0).reverse()) fn();
     this.engine?.destroy?.();

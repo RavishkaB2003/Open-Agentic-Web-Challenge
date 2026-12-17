@@ -12,6 +12,7 @@ export interface CognizantRuntimeModule {
     originUrl: string;
     mountSelector?: string;
     settingsSlotSelector: string;
+    sandboxWorkerUrl?: string;
     oauthPkce?: { clientId?: string; redirectUri?: string; scope?: string };
   }) => Promise<CognizantEngineHandle> | CognizantEngineHandle;
 }
@@ -21,28 +22,36 @@ export interface HeadlessAgentSessionConfig {
   frontAgentName: string;
   mountSelector?: string;
   settingsSlotSelector?: string;
+  sandboxWorkerUrl?: string;
   oauthPkce?: { clientId?: string; redirectUri?: string; scope?: string };
   onActionConfirm?: (action: unknown) => Promise<boolean> | boolean;
   actionWindowPrompt?: (prompt: unknown) => Promise<boolean> | boolean;
   runtimeLoader?: (runtimeUrl: string) => Promise<CognizantRuntimeModule>;
 }
 
+function assertCleanHttpUrl(raw: string, code: string): URL {
+  const u = new URL(raw);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`${code}_SCHEME`);
+  if (u.username || u.password) throw new Error(`${code}_CREDENTIALS_FORBIDDEN`);
+  return u;
+}
+
 export class EngineBootAdapter {
   async boot(config: HeadlessAgentSessionConfig): Promise<CognizantEngineHandle> {
-    const base = new URL(config.originUrl);
-    if (base.protocol !== "http:" && base.protocol !== "https:") {
-      throw new Error(`Unsupported originUrl protocol: ${base.protocol}`);
-    }
+    const base = assertCleanHttpUrl(config.originUrl, "INVALID_ORIGIN_URL");
+    if (config.oauthPkce?.redirectUri) assertCleanHttpUrl(config.oauthPkce.redirectUri, "INVALID_OAUTH_REDIRECT");
+    if (config.sandboxWorkerUrl) assertCleanHttpUrl(config.sandboxWorkerUrl, "INVALID_SANDBOX_WORKER");
     const runtimeUrl = new URL("./runtime/index.js", base).href;
     const loader = config.runtimeLoader ?? ((u: string) => import(/* @vite-ignore */ u) as Promise<CognizantRuntimeModule>);
     const mod = await loader(runtimeUrl);
     if (!mod || typeof mod.boot !== "function") {
-      throw new Error(`Invalid Cognizant runtime module at ${runtimeUrl}`);
+      throw new Error(`Invalid Cognizant runtime module at ${base.origin}/runtime/index.js`);
     }
     return await mod.boot({
       originUrl: base.origin,
       mountSelector: config.mountSelector,
       settingsSlotSelector: config.settingsSlotSelector ?? '[data-ns-slot="settings"]',
+      sandboxWorkerUrl: config.sandboxWorkerUrl,
       oauthPkce: config.oauthPkce,
     });
   }
