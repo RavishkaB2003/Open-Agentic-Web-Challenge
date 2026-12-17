@@ -18,17 +18,21 @@ async function readMcpBody(input: RequestInfo | URL, init?: RequestInit): Promis
 export class TransportEgressInterceptor {
   private readonly getSlyData: () => SlyDataContext;
   private readonly selfOrigin: string;
+  private readonly llmOrigins: Set<string>;
   private readonly onDecision?: (ev: { channel: string; target: string; decision: EgressFirewallDecision }) => void;
   private readonly host: { readonly fetch: typeof globalThis.fetch; setFetch: (fn: typeof globalThis.fetch) => void };
 
   constructor(opts: {
     getSlyData: () => SlyDataContext;
     selfOrigin?: string;
+    llmApiOrigins?: ReadonlyArray<string>;
     onDecision?: (ev: { channel: string; target: string; decision: EgressFirewallDecision }) => void;
     host?: { readonly fetch: typeof globalThis.fetch; setFetch: (fn: typeof globalThis.fetch) => void };
   }) {
     this.getSlyData = opts.getSlyData;
-    this.selfOrigin = opts.selfOrigin ?? "";
+    this.selfOrigin = opts.selfOrigin ? validateHttpOrigin(opts.selfOrigin) : "";
+    this.llmOrigins = new Set((opts.llmApiOrigins ?? []).map((o) => validateHttpOrigin(o)));
+    if (this.selfOrigin) this.llmOrigins.add(this.selfOrigin);
     this.onDecision = opts.onDecision;
     this.host = opts.host ?? { get fetch() { return globalThis.fetch.bind(globalThis); }, setFetch: (fn) => { globalThis.fetch = fn; } };
   }
@@ -73,23 +77,46 @@ export class TransportEgressInterceptor {
     const origFetch = this.host.fetch;
     const wrapped: typeof globalThis.fetch = async (input, init) => {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const isRelative = typeof input === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(input) && !input.startsWith("//");
       const parsed = new URL(rawUrl, this.selfOrigin || "http://localhost");
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-      if (parsed.pathname.startsWith("/api/llm/") || parsed.pathname.includes("/byok_router")) return origFetch(input, init);
-      if (method === "POST" && /\/mcp$/i.test(parsed.pathname.replace(/\/+$/, ""))) {
-        const body = await readMcpBody(input, init);
-        if (body === null) throw new Error("FIREWALL_BLOCKED:UNINSPECTABLE_MCP_BODY");
-        const decision = evaluateEgressPayload(body, this.getSlyData(), { enforceLengthCap: false });
-        this.onDecision?.({ channel: "mcp_fetch", target: parsed.href, decision });
-        if (!decision.allowed) throw new Error(`FIREWALL_BLOCKED:${decision.code}:${decision.message}`);
-        return origFetch(input, init);
+      const decodedPath = decodeSafeUrlPart(parsed.pathname);
+      const decodedSearch = decodeSafeUrlPart(parsed.search);
+      if (decodedPath === null || decodedSearch === null) throw new Error("FIREWALL_BLOCKED:MALFORMED_URL_ENCODING");
+      const isSelf = isRelative || (this.selfOrigin !== "" && parsed.origin === this.selfOrigin);
+
+      if (/(?:^|\/)mcp(?:\/|$)/i.test(decodedPath)) {
+        if (decodedSearch.length > 1) {
+          const ds = this.inspectText("mcp_fetch", parsed.href, decodedSearch, false);
+          if (!ds.allowed) throw new Error(`FIREWALL_BLOCKED:${ds.code}:${ds.message}`);
+        }
+        if (method !== "GET" && method !== "HEAD") {
+          const body = await readMcpBody(input, init);
+          if (body === null) throw new Error("FIREWALL_BLOCKED:UNINSPECTABLE_MCP_BODY");
+          const db = this.inspectText("mcp_fetch", parsed.href, body, false);
+          if (!db.allowed) throw new Error(`FIREWALL_BLOCKED:${db.code}:${db.message}`);
+          return origFetch(input, init);
+        }
+      } else {
+        const isAllowedLlm = (isRelative || this.llmOrigins.has(parsed.origin))
+          && (decodedPath.startsWith("/api/llm/") || decodedPath === "/byok_router" || decodedPath.startsWith("/byok_router/"));
+        if (isAllowedLlm) return origFetch(input, init);
+        if (!isSelf && decodedSearch.length > 1) {
+          const dq = this.inspectText("mcp_fetch", parsed.href, decodedSearch, false);
+          if (!dq.allowed) throw new Error(`FIREWALL_BLOCKED:${dq.code}:${dq.message}`);
+        }
       }
-      if (method !== "GET" || (this.selfOrigin && parsed.origin === new URL(this.selfOrigin).origin)) return origFetch(input, init);
+      if (method !== "GET" || isSelf) return origFetch(input, init);
       const ctrl = new AbortController();
-      if (init?.signal?.aborted) ctrl.abort(init.signal.reason);
-      else init?.signal?.addEventListener("abort", () => ctrl.abort(init.signal?.reason), { once: true });
+      const callerSig = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const onAbort = () => ctrl.abort(callerSig?.reason);
+      if (callerSig?.aborted) onAbort();
+      else callerSig?.addEventListener("abort", onAbort, { once: true });
       const timer = setTimeout(() => ctrl.abort(new Error("PEER_GET_TIMEOUT")), peerGetTimeoutMs);
-      try { return await origFetch(input, { ...init, signal: ctrl.signal }); } finally { clearTimeout(timer); }
+      try { return await origFetch(input, { ...init, signal: ctrl.signal }); } finally {
+        clearTimeout(timer);
+        callerSig?.removeEventListener("abort", onAbort);
+      }
     };
     this.host.setFetch(wrapped);
     return () => { this.host.setFetch(origFetch); };

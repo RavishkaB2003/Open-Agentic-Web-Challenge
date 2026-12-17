@@ -16,6 +16,7 @@ test("ISO-14 / NFR-009 / OPP-S3-002 blocks alwaysAllowed $28,500 leak, aborts sl
   });
   const interceptor = new TransportEgressInterceptor({
     selfOrigin: "https://carebasket.example",
+    llmApiOrigins: ["https://api.carebasket.example"],
     host: bridge.host,
     getSlyData: () => ({ householdIncomeUsd: 28500, householdSize: 2, fplBracket: "100_138_FPL", insuranceTier: "MEDICARE", allergies: [] }),
   });
@@ -43,9 +44,9 @@ test("ISO-14 / NFR-009 / OPP-S3-002 blocks alwaysAllowed $28,500 leak, aborts sl
   const okConsent = await controller.getEngine().requestConsent({ target: "https://civicrx.example", query: "Prices+help: 617310;100_138_FPL;MEDICARE", alwaysAllowed: true });
   assert.equal(okConsent.allowed, true);
 
-  // Peer GET timeout aborts slow peer, while /api/llm/ bypasses timeout & /mcp POST inspects body
+  // Peer GET timeout aborts slow peer, while allowlisted /api/llm/ bypasses timeout & /mcp POST inspects body
   await assert.rejects(() => bridge.host.fetch("https://slow-peer.example/agent-manifest.json"), /PEER_GET_TIMEOUT/);
-  const llmRes = await bridge.host.fetch("https://slow-peer.example/api/llm/v1/chat/completions", { method: "POST", body: "income $28,500" });
+  const llmRes = await bridge.host.fetch("https://api.carebasket.example/api/llm/v1/chat/completions", { method: "POST", body: "income $28,500" });
   assert.equal(llmRes.status, 200);
   await assert.rejects(() => bridge.host.fetch("https://civicrx.example/mcp", { method: "POST", body: JSON.stringify({ method: "tools/call", params: { note: "$28,500" } }) }), /FIREWALL_BLOCKED/);
 
