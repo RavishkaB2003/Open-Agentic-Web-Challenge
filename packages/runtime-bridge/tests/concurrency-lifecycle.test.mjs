@@ -72,3 +72,35 @@ test("FND-M3-SEC-005 / QA-005 EngineBootAdapter & WriteWindowLauncher reject URL
   receipts.push(badReceipt);
   await assert.rejects(() => launcher.pollIdempotencyStatus("https://api.example", curId), /IDEMPOTENCY_RECEIPT_MISMATCH/);
 });
+
+test("FND-M3-004 / QA-008 React 19 StrictMode boot->destroy->boot keeps live /mcp firewall intact after late mount1 settles", async () => {
+  const bridge = createStubBridgeHost();
+  const origFetch = bridge.host.fetch;
+  let releaseFirst;
+  let bootCalls = 0;
+  const stub = createStubCognizantRuntime();
+  const ic = new TransportEgressInterceptor({ selfOrigin: "https://carebasket.example", host: bridge.host, getSlyData: () => ({ householdIncomeUsd: 28500, householdSize: 2, fplBracket: "100_138_FPL", insuranceTier: "MEDICARE", allergies: [] }) });
+  const ctrl = new RuntimeSessionController({
+    config: {
+      originUrl: "https://carebasket.example",
+      frontAgentName: "carebasket_concierge",
+      runtimeLoader: async () => {
+        bootCalls += 1;
+        if (bootCalls === 1) await new Promise((r) => { releaseFirst = r; });
+        return stub.runtimeModule;
+      },
+    },
+    interceptor: ic,
+    onUiConsent: async () => true,
+  });
+  const mount1 = ctrl.boot();
+  ctrl.destroy();
+  const mount2 = ctrl.boot();
+  await mount2;
+  releaseFirst();
+  await mount1;
+  assert.ok(ctrl.getEngine() !== null);
+  await assert.rejects(() => bridge.host.fetch("https://civicrx.example/mcp", { method: "POST", body: '{"note":"$28,500"}' }), /FIREWALL_BLOCKED/);
+  ctrl.destroy();
+  assert.equal(bridge.host.fetch, origFetch);
+});

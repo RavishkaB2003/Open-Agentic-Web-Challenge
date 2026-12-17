@@ -58,3 +58,31 @@ test("FND-M3-002 / SEC-004 / QA-001 CruseFormSanitizer catches camelCase, Unicod
   assert.ok(res.blockedReasons.includes("BLOCKED_EMPTY_FORM"));
   assert.ok(res.blockedReasons.includes("BLOCKED_BUNDLED_ACTION_FORM"));
 });
+
+test("FND-M3-SEC-007/008 blocks WHATWG backslash/whitespace protocol-relative URLs, + query PII, and p*i*n / null-proto names", async () => {
+  const bridge = createStubBridgeHost({ delayByUrl: (u) => (u.includes("slow-peer") ? 60 : 0) });
+  const ic = new TransportEgressInterceptor({
+    selfOrigin: "https://carebasket.example",
+    host: bridge.host,
+    getSlyData: () => ({ ...SLY(), redactedPiiSpans: ["Evelyn Carter"] }),
+  });
+  const engine = { alwaysAllowed: new Set(["https://civicrx.example?name=Evelyn+Carter"]), requestConsent: async () => ({ allowed: true }) };
+  ic.wrapEngineRequestConsent(engine, async () => true);
+  assert.equal((await engine.requestConsent({ target: "https://civicrx.example?name=Evelyn+Carter", query: "Prices+help: 617310" })).blockedByFirewall, true);
+  assert.equal((await engine.requestConsent({ target: "https://civicrx.example", payload: "a".repeat(141) })).blockedByFirewall, true);
+
+  const restore = ic.installScopedTransportHooks(25);
+  await assert.rejects(() => bridge.host.fetch("/\\civicrx.example/agent-manifest.json?ssn=123-45-6789"), /FIREWALL_BLOCKED/);
+  await assert.rejects(() => bridge.host.fetch("  //civicrx.example/agent-manifest.json?ssn=123-45-6789"), /FIREWALL_BLOCKED/);
+  await assert.rejects(() => bridge.host.fetch("/\\evil.example/api/llm/v1/chat/completions?ssn=123-45-6789"), /FIREWALL_BLOCKED/);
+  await assert.rejects(() => bridge.host.fetch("/\\slow-peer.example/agent-manifest.json"), /PEER_GET_TIMEOUT/);
+  await assert.rejects(() => bridge.host.fetch("https://civicrx.example/mcp?name=Evelyn+Carter", { method: "POST", body: "{}" }), /FIREWALL_BLOCKED/);
+  await assert.rejects(() => bridge.host.fetch("https://civicrx.example/agent-manifest.json?addr=742+Evergreen+Terrace+Dr"), /FIREWALL_BLOCKED/);
+  restore();
+
+  const res = new CruseFormSanitizer().sanitize([{
+    kind: "form", id: "f1", title: "Qty", submitActionId: "upsert_medication_basket", effect: "write",
+    fields: [{ name: "qty", label: "Qty", type: "number" }, { name: Object.create(null), label: "Enter p*i*n", type: "text" }],
+  }]);
+  assert.equal(res.strippedFieldCount, 1);
+});
