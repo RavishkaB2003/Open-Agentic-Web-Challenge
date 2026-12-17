@@ -73,12 +73,15 @@ export class WriteWindowLauncher<TState extends WriteWindowStoreBridge = WriteWi
     return new Promise<WriteWindowOutcome>((resolve) => {
       let settled = false;
       let initSent = false;
+      let closeTimer: ReturnType<typeof setInterval> | undefined;
+      let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+      let unsub: () => void = () => undefined;
       const onSignalAbort = () => finish({ status: "unknown", clientAttemptId, reason: "LAUNCH_ABORTED" });
       const finish = (outcome: WriteWindowOutcome) => {
         if (settled) return;
         settled = true;
-        clearInterval(closeTimer);
-        clearTimeout(timeoutTimer);
+        if (closeTimer !== undefined) clearInterval(closeTimer);
+        if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
         params.signal?.removeEventListener("abort", onSignalAbort);
         unsub();
         if (this.activeLaunchId === launchId) {
@@ -88,7 +91,7 @@ export class WriteWindowLauncher<TState extends WriteWindowStoreBridge = WriteWi
         resolve(outcome);
       };
       this.activeTeardown = (reason) => finish({ status: "unknown", clientAttemptId, reason });
-      const unsub = this.host.addMessageListener((ev) => {
+      unsub = this.host.addMessageListener((ev) => {
         if (ev.origin !== expectedOrigin || ev.source !== popup) return;
         const data = ev.data && typeof ev.data === "object" ? (ev.data as Record<string, unknown>) : null;
         if (!data) return;
@@ -109,8 +112,8 @@ export class WriteWindowLauncher<TState extends WriteWindowStoreBridge = WriteWi
       });
       if (params.signal?.aborted) { onSignalAbort(); return; }
       params.signal?.addEventListener("abort", onSignalAbort, { once: true });
-      const closeTimer = setInterval(() => { if (popup.closed) finish({ status: "unknown", clientAttemptId, reason: "POPUP_CLOSED" }); }, params.pollClosedIntervalMs ?? 250);
-      const timeoutTimer = setTimeout(() => finish({ status: "unknown", clientAttemptId, reason: "BRIDGE_TIMEOUT" }), params.timeoutMs ?? 120_000);
+      closeTimer = setInterval(() => { if (popup.closed) finish({ status: "unknown", clientAttemptId, reason: "POPUP_CLOSED" }); }, params.pollClosedIntervalMs ?? 250);
+      timeoutTimer = setTimeout(() => finish({ status: "unknown", clientAttemptId, reason: "BRIDGE_TIMEOUT" }), params.timeoutMs ?? 120_000);
     });
   }
 
