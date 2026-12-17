@@ -21,13 +21,18 @@ export class AgentWriteDiffGate<TState extends CareBasketDiffStoreBridge = CareB
   private queueChain: Promise<unknown> = Promise.resolve();
   private readonly waiters = new Map<string, (decision: DiffDecision) => void>();
 
-  constructor(storeHandle: VanillaStoreHandle<TState>) { this.storeHandle = storeHandle; }
+  constructor(storeHandle: VanillaStoreHandle<TState>) {
+    if (typeof storeHandle.setState !== "function") {
+      throw new Error("DIFF_GATE_READONLY_STORE: storeHandle.setState is required");
+    }
+    this.storeHandle = storeHandle;
+  }
 
   requestApproval(proposal: PendingDiffProposal): Promise<DiffDecision> {
     if (this.waiters.has(proposal.diffId)) {
       return Promise.resolve({ ok: false, diffId: proposal.diffId, errorCode: "DIFF_ID_CONFLICT", message: "Duplicate diffId" });
     }
-    this.storeHandle.setState?.((prev) => ({ ...prev, pendingDiffQueue: [...prev.pendingDiffQueue, proposal] }));
+    this.storeHandle.setState!((prev) => ({ ...prev, pendingDiffQueue: [...prev.pendingDiffQueue, proposal] }));
     let resolveSelf!: (d: DiffDecision) => void;
     const ownDecision = new Promise<DiffDecision>((r) => { resolveSelf = r; });
     this.waiters.set(proposal.diffId, resolveSelf);
@@ -43,12 +48,11 @@ export class AgentWriteDiffGate<TState extends CareBasketDiffStoreBridge = CareB
   }
 
   discardAll(reason = "Pending changes cleared by visitor"): void {
-    const queue = [...this.storeHandle.getState().pendingDiffQueue];
-    this.storeHandle.setState?.((prev) => ({ ...prev, pendingDiffQueue: [] }));
-    for (const item of queue) {
-      const resolve = this.waiters.get(item.diffId);
-      this.waiters.delete(item.diffId);
-      resolve?.({ ok: false, diffId: item.diffId, errorCode: "VISITOR_DECLINED_CHANGE", message: reason });
+    const entries = [...this.waiters.entries()];
+    this.waiters.clear();
+    this.storeHandle.setState!((prev) => ({ ...prev, pendingDiffQueue: [] }));
+    for (const [diffId, resolve] of entries) {
+      resolve({ ok: false, diffId, errorCode: "VISITOR_DECLINED_CHANGE", message: reason });
     }
   }
 
@@ -57,7 +61,7 @@ export class AgentWriteDiffGate<TState extends CareBasketDiffStoreBridge = CareB
     const resolve = head?.diffId === diffId ? this.waiters.get(diffId) : undefined;
     if (!resolve) return false;
     this.waiters.delete(diffId);
-    this.storeHandle.setState?.((prev) => ({ ...prev, pendingDiffQueue: prev.pendingDiffQueue.filter((i) => i.diffId !== diffId) }));
+    this.storeHandle.setState!((prev) => ({ ...prev, pendingDiffQueue: prev.pendingDiffQueue.filter((i) => i.diffId !== diffId) }));
     resolve(decision);
     return true;
   }
