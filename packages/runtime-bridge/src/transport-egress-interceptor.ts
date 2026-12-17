@@ -46,7 +46,8 @@ export class TransportEgressInterceptor {
   wrapEngineRequestConsent(engine: ConsentEngineLike, onUiConsent: UiConsentPromptFn): () => void {
     const orig = engine.requestConsent.bind(engine);
     engine.requestConsent = async (req: EngineConsentRequest): Promise<EngineConsentResult> => {
-      const targetQuery = decodeSafeUrlPart(req.target.includes("?") ? req.target.slice(req.target.indexOf("?")) : "");
+      const rawTargetQuery = req.target.includes("?") ? req.target.slice(req.target.indexOf("?")) : "";
+      const targetQuery = decodeSafeUrlPart(rawTargetQuery.replace(/\+/g, " "));
       if (targetQuery === null) return { allowed: false, blockedByFirewall: true, reasonCode: "EGRESS_FIREWALL_BLOCKED", message: "Malformed target URL" };
       if (targetQuery.length > 1) {
         const d = this.inspectText("engine_consent", req.target, targetQuery, false);
@@ -61,7 +62,8 @@ export class TransportEgressInterceptor {
       if (req.payload !== undefined && req.payload !== null) {
         const cloned = clonePlainEgressValue(req.payload);
         if (!cloned.ok) return { allowed: false, blockedByFirewall: true, reasonCode: "EGRESS_FIREWALL_BLOCKED", message: cloned.reason };
-        const d = this.inspectText("engine_consent", req.target, cloned.serialized, false);
+        const capPayload = req.query === undefined && typeof req.payload === "string";
+        const d = this.inspectText("engine_consent", req.target, cloned.serialized, capPayload);
         if (!d.allowed) return { allowed: false, blockedByFirewall: true, reasonCode: d.code, message: d.message };
         safePayload = cloned.cloned;
       }
@@ -75,15 +77,15 @@ export class TransportEgressInterceptor {
 
   installScopedTransportHooks(peerGetTimeoutMs = 6000): () => void {
     const origFetch = this.host.fetch;
+    const baseOrigin = this.selfOrigin || "http://carebasket.invalid";
     const wrapped: typeof globalThis.fetch = async (input, init) => {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const isRelative = typeof input === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(input) && !input.startsWith("//");
-      const parsed = new URL(rawUrl, this.selfOrigin || "http://localhost");
+      const parsed = new URL(rawUrl, baseOrigin);
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
       const decodedPath = decodeSafeUrlPart(parsed.pathname);
-      const decodedSearch = decodeSafeUrlPart(parsed.search);
+      const decodedSearch = decodeSafeUrlPart(parsed.search.replace(/\+/g, " "));
       if (decodedPath === null || decodedSearch === null) throw new Error("FIREWALL_BLOCKED:MALFORMED_URL_ENCODING");
-      const isSelf = isRelative || (this.selfOrigin !== "" && parsed.origin === this.selfOrigin);
+      const isSelf = parsed.origin === baseOrigin;
 
       if (/(?:^|\/)mcp(?:\/|$)/i.test(decodedPath)) {
         if (decodedSearch.length > 1) {
@@ -98,7 +100,7 @@ export class TransportEgressInterceptor {
           return origFetch(input, init);
         }
       } else {
-        const isAllowedLlm = (isRelative || this.llmOrigins.has(parsed.origin))
+        const isAllowedLlm = (isSelf || this.llmOrigins.has(parsed.origin))
           && (decodedPath.startsWith("/api/llm/") || decodedPath === "/byok_router" || decodedPath.startsWith("/byok_router/"));
         if (isAllowedLlm) return origFetch(input, init);
         if (!isSelf && decodedSearch.length > 1) {
@@ -119,7 +121,12 @@ export class TransportEgressInterceptor {
       }
     };
     this.host.setFetch(wrapped);
-    return () => { this.host.setFetch(origFetch); };
+    let restored = false;
+    return () => {
+      if (restored) return;
+      restored = true;
+      if (this.host.fetch === wrapped) this.host.setFetch(origFetch);
+    };
   }
 
   wrapBridgeIframePostMessage(iframe: BridgeIframeLike, expectedOrigin: string): () => void {

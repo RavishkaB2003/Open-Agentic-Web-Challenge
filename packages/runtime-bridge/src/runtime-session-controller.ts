@@ -44,25 +44,31 @@ export class RuntimeSessionController {
     if (this.engine) return;
     if (this.bootPromise) return this.bootPromise;
     const epoch = this.bootEpoch;
+    const restoreTransport = this.interceptor.installScopedTransportHooks(this.peerGetTimeoutMs);
+    this.disposers.push(restoreTransport);
     const promise = (async () => {
-      const localDisposers: Array<() => void> = [];
+      const postBootDisposers: Array<() => void> = [];
       let bootedEngine: CognizantEngineHandle | null = null;
-      const teardownLocal = () => {
-        for (const fn of localDisposers.splice(0).reverse()) fn();
+      const teardownPostBoot = () => {
+        for (const fn of postBootDisposers.splice(0).reverse()) fn();
         bootedEngine?.destroy?.();
         bootedEngine = null;
       };
       try {
-        localDisposers.push(this.interceptor.installScopedTransportHooks(this.peerGetTimeoutMs));
         bootedEngine = await this.bootAdapter.boot(this.config);
-        if (this.bootEpoch !== epoch) { teardownLocal(); return; }
-        localDisposers.push(this.interceptor.wrapEngineRequestConsent(bootedEngine, this.onUiConsent));
-        localDisposers.push(this.bootAdapter.bindLifecycleHandlers(bootedEngine, this.config));
-        if (this.bootEpoch !== epoch) { teardownLocal(); return; }
-        this.disposers.push(...localDisposers);
+        if (this.bootEpoch !== epoch) { teardownPostBoot(); return; }
+        postBootDisposers.push(this.interceptor.wrapEngineRequestConsent(bootedEngine, this.onUiConsent));
+        postBootDisposers.push(this.bootAdapter.bindLifecycleHandlers(bootedEngine, this.config));
+        if (this.bootEpoch !== epoch) { teardownPostBoot(); return; }
+        this.disposers.push(...postBootDisposers);
         this.engine = bootedEngine;
       } catch (err) {
-        teardownLocal();
+        teardownPostBoot();
+        if (this.bootEpoch === epoch) {
+          const idx = this.disposers.indexOf(restoreTransport);
+          if (idx !== -1) this.disposers.splice(idx, 1);
+          restoreTransport();
+        }
         throw err;
       } finally {
         if (this.bootEpoch === epoch) this.bootPromise = null;

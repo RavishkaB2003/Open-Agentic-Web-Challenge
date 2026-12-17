@@ -10,11 +10,11 @@ const SENSITIVE_TOKENS = new Set([
   "address", "cvv", "csc", "secret", "bday", "givenname", "familyname", "ccnumber", "username", "password", "passcode", "email",
 ]);
 const SENSITIVE_OBFUSCATED_RES = [
-  /(?<![a-z0-9])p[._\-\s/|:]*i[._\-\s/|:]*n(?:s)?(?![a-z0-9])/i,
-  /(?<![a-z0-9])s[._\-\s/|:]*s[._\-\s/|:]*n(?:s)?(?![a-z0-9])/i,
-  /(?<![a-z0-9])d[._\-\s/|:]*o[._\-\s/|:]*b(?:s)?(?![a-z0-9])/i,
-  /(?<![a-z0-9])m[._\-\s/|:]*r[._\-\s/|:]*n(?:s)?(?![a-z0-9])/i,
-  /(?<![a-z0-9])c[._\-\s/|:]*v[._\-\s/|:]*v(?![a-z0-9])/i,
+  /(?<![a-z0-9])p[._\-\s/|:*+,]*i[._\-\s/|:*+,]*n(?:s)?(?![a-z0-9])/i,
+  /(?<![a-z0-9])s[._\-\s/|:*+,]*s[._\-\s/|:*+,]*n(?:s)?(?![a-z0-9])/i,
+  /(?<![a-z0-9])d[._\-\s/|:*+,]*o[._\-\s/|:*+,]*b(?:s)?(?![a-z0-9])/i,
+  /(?<![a-z0-9])m[._\-\s/|:*+,]*r[._\-\s/|:*+,]*n(?:s)?(?![a-z0-9])/i,
+  /(?<![a-z0-9])c[._\-\s/|:*+,]*v[._\-\s/|:*+,]*v(?![a-z0-9])/i,
 ];
 const SENSITIVE_AC_EXACT = new Set([
   "name", "username", "email", "tel", "bday", "street-address", "postal-code", "organization", "new-password",
@@ -81,7 +81,8 @@ export class CruseFormSanitizer {
         for (const f of rawFields) {
           if (f && typeof f === "object" && !Array.isArray(f) && isSensitiveField(f as Record<string, unknown>)) {
             strippedFieldCount += 1;
-            blockedReasons.push(`STRIPPED_SENSITIVE_FIELD:${String((f as Record<string, unknown>).name ?? "unknown").slice(0, 64)}`);
+            const rawName = (f as Record<string, unknown>).name;
+            blockedReasons.push(`STRIPPED_SENSITIVE_FIELD:${(typeof rawName === "string" ? rawName : "unknown").slice(0, 64)}`);
           } else { keptFields.push(f); }
         }
         if (keptFields.length === 0) { blockedReasons.push("BLOCKED_ALL_FIELDS_STRIPPED"); continue; }
