@@ -41,6 +41,10 @@ test("SLICE-M5-05 RateLimitGuard precedes AuthHeaderGate, CORS on 400/413/429, /
     const optOk = await fetch(`${base}/api/llm/v1/chat/completions`, { method: "OPTIONS", headers: { Origin: "http://localhost:5173" } });
     assert.equal(optOk.status, 204);
     assert.match(optOk.headers.get("access-control-allow-headers") ?? "", /Authorization/);
+    assert.match(optOk.headers.get("access-control-allow-methods") ?? "", /GET/);
+    assert.equal((await fetch(`${base}/api/llm/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 403);
+    const mcpOpt = await fetch(`${base}/mcp`, { method: "OPTIONS" });
+    assert.match(mcpOpt.headers.get("access-control-allow-headers") ?? "", /Mcp-Session-Id/);
     const evilRes = await fetch(`${base}/api/llm/v1/chat/completions`, { method: "POST", headers: { Origin: "https://evil.example", "content-type": "application/json" }, body: "{}" });
     assert.equal(evilRes.status, 403);
 

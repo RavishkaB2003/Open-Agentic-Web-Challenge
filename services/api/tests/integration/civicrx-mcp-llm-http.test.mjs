@@ -48,6 +48,8 @@ test("Real Express 5 + MongoDB 7.0.14 integration: health, CivicRx, MCP, CORS, a
     assert.equal((await ready.json()).checks.seededDrugCount, 44);
 
     assert.ok((await (await fetch(`${base}/api/civicrx/drugs?q=metformin`)).json()).items.length >= 1);
+    const combo = await (await fetch(`${base}/api/civicrx/drugs/search?carePackId=cardio&allergyClass=STATIN`)).json();
+    assert.ok(combo.items.length >= 1 && combo.items.every((d) => d.allergyClassTags.includes("STATIN")));
     assert.equal((await (await fetch(`${base}/api/civicrx/drugs/861007/equivalence`)).json()).sourceMode, "LIVE_ENRICHED");
     assert.equal((await (await fetch(`${base}/api/civicrx/drugs/861007/equivalence`)).json()).sourceMode, "CACHE_HIT");
     assert.equal((await postJson("/api/civicrx/subsidies/evaluate", JSON.stringify({ rxcuis: ["861007"], fplBracket: "FPL_UNDER_135", insuranceTier: "MEDICARE_PART_D", household_income: 22000 }))).status, 400);
@@ -60,6 +62,13 @@ test("Real Express 5 + MongoDB 7.0.14 integration: health, CivicRx, MCP, CORS, a
     const opt = await fetch(`${base}/api/llm/v1/chat/completions`, { method: "OPTIONS", headers: { Origin: ENV.CAREBASKET_ORIGIN } });
     assert.equal(opt.status, 204);
     assert.match(opt.headers.get("access-control-allow-headers") ?? "", /Authorization/);
+    const modelsOk = await fetch(`${base}/api/llm/v1/models`, { headers: { Origin: ENV.CAREBASKET_ORIGIN } });
+    assert.equal(modelsOk.status, 200);
+    assert.equal((await modelsOk.json()).data[0].id, CANONICAL_LLM_MODEL);
+    assert.equal((await fetch(`${base}/api/llm/v1/models`)).status, 403);
+    assert.equal((await fetch(`${base}/api/pharmacy/reservations`, { method: "OPTIONS", headers: { Origin: ENV.CAREBASKET_ORIGIN } })).status, 403);
+    assert.equal((await fetch(`${base}/api/pharmacy/reservations/by-idempotency/123`, { method: "OPTIONS", headers: { Origin: ENV.CAREBASKET_ORIGIN } })).status, 204);
+    assert.equal((await fetch(`${base}/api/pharmacy/quotes`, { method: "OPTIONS", headers: { Origin: "https://peer.example" } })).status, 204);
     assert.equal((await postJson("/api/llm/v1/chat/completions", "{}", { Origin: "https://evil.example" })).status, 403);
     const badJson = await postJson("/api/llm/v1/chat/completions", "{bad", { Origin: ENV.CAREBASKET_ORIGIN });
     assert.equal(badJson.status, 400);

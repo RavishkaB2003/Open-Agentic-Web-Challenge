@@ -20,17 +20,17 @@ function makeWriter() {
 }
 
 function makeStubClient(name, streamFactory) {
-  let failures = 0; let lastModel = "";
+  let failures = 0; let lastModel = ""; let lastMaxTokens = undefined;
   return {
-    providerName: name, get failures() { return failures; }, get lastModel() { return lastModel; },
+    providerName: name, get failures() { return failures; }, get lastModel() { return lastModel; }, get lastMaxTokens() { return lastMaxTokens; },
     isCircuitOpen: () => failures >= 5,
     recordSuccess: () => { failures = 0; },
     recordUpstreamFailure: () => { failures += 1; },
-    openCompletionStream: async (_req, model, signal) => { lastModel = model; return streamFactory(signal); },
+    openCompletionStream: async (req, model, signal) => { lastModel = model; lastMaxTokens = req.maxTokens; return streamFactory(signal); },
   };
 }
 
-function makeDeps(primaryClient, backupClient, preDeltaTimeoutMs = 50) {
+function makeDeps(primaryClient, backupClient, preDeltaTimeoutMs = 50, totalStreamTimeoutMs = 45_000) {
   const tokenCounts = new Map();
   const rateLimitRepo = {
     incrementDailyQuota: async () => ({ bucketKey: "", requestCount: 1, tokenCount: 0, windowResetAt: new Date() }),
@@ -38,7 +38,7 @@ function makeDeps(primaryClient, backupClient, preDeltaTimeoutMs = 50) {
     getDailyUsage: async () => null,
   };
   const clock = { now: () => new Date("2026-05-01T12:00:00Z"), nowMs: () => Date.parse("2026-05-01T12:00:00Z") };
-  return { svc: new LlmGatewayService({ primaryClient, backupClient, aliasTranslator: new ModelAliasTranslator(), lineFramer: new SseLineFramer(), rateLimitRepo, clock, preDeltaTimeoutMs }), tokenCounts };
+  return { svc: new LlmGatewayService({ primaryClient, backupClient, aliasTranslator: new ModelAliasTranslator(), lineFramer: new SseLineFramer(), rateLimitRepo, clock, preDeltaTimeoutMs, totalStreamTimeoutMs }), tokenCounts };
 }
 test("LlmGatewayService fails over on : ping-only stall and accounts daily tokens", async () => {
   const primary = makeStubClient("otari", (signal) => ({
@@ -55,8 +55,10 @@ test("LlmGatewayService fails over on : ping-only stall and accounts daily token
   const { svc, tokenCounts } = makeDeps(primary, backup, 35);
   const w = makeWriter();
   await svc.streamChatCompletions({ request: REQ, correlationId: randomUUID(), callerIpHmac: "a".repeat(64) }, w.writer, new AbortController().signal);
-  assert.equal(primary.lastModel, "qwen/qwen3.8-flash");
-  assert.equal(backup.lastModel, "google/gemini-2.5-flash");
+  assert.equal(primary.lastModel, "alibaba/qwen3.8-flash");
+  assert.equal(backup.lastModel, "qwen/qwen3.8-flash");
+  assert.equal(primary.lastMaxTokens, 1200);
+  assert.equal(new ModelAliasTranslator({ backupBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" }).translate(CANONICAL_LLM_MODEL, "backup"), "gemini-2.5-flash");
   assert.equal(primary.failures, 1);
   assert.equal(svc.llmFailoverRequests, 1);
   assert.equal(w.state.status, 200);
@@ -96,4 +98,24 @@ test("LlmGatewayService returns pre-commit 502 on dual fail and emits LLM_STREAM
   const lines = w2.state.text.split("\n\n").filter(Boolean);
   LlmStreamInterruptedEventSchema.parse(JSON.parse(lines.find((l) => l.includes("LLM_STREAM_INTERRUPTED")).replace(/^data:\s*/, "")));
   assert.equal(lines[lines.length - 1], "data: [DONE]");
+
+  const acPost = new AbortController();
+  const postAbortClient = makeStubClient("otari", (sig) => ({
+    statusCode: 200, close: () => {},
+    bodyStream: (async function* () { yield enc(DELTA("Streamed before abort")); acPost.abort(); await new Promise((r) => { const t = setTimeout(r, 50); sig.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true }); }); })(),
+  }));
+  const { svc: postSvc, tokenCounts: postToks } = makeDeps(postAbortClient, failClient("backup_llm"), 50, 500);
+  const w3 = makeWriter();
+  await postSvc.streamChatCompletions({ request: REQ, correlationId: randomUUID(), callerIpHmac: "e".repeat(64) }, w3.writer, acPost.signal);
+  assert.equal(postAbortClient.failures, 0);
+  assert.ok((postToks.get("llm:global:2026-05-01") ?? 0) > 0);
+
+  const totalStall = makeStubClient("otari", (sig) => ({
+    statusCode: 200, close: () => {},
+    bodyStream: (async function* () { yield enc(DELTA("Start")); await new Promise((r) => { const t = setTimeout(r, 200); sig.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true }); }); })(),
+  }));
+  const { svc: deadlineSvc } = makeDeps(totalStall, failClient("backup_llm"), 100, 30);
+  const w4 = makeWriter();
+  await deadlineSvc.streamChatCompletions({ request: REQ, correlationId: randomUUID(), callerIpHmac: "f".repeat(64) }, w4.writer, new AbortController().signal);
+  assert.match(w4.state.text, /LLM_STREAM_INTERRUPTED/);
 });
