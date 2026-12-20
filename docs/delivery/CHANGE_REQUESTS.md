@@ -92,7 +92,7 @@ Exact token: `APPROVE_CHANGE CR-001 sha256:b2874e7aa622529fdf02b63e5a8a40a054e79
 
 ## CR-002 — Upgrade MongoDB Driver (`mongodb@^7.10.1`) and Ephemeral Replica Set Test Harness (`mongodb-memory-server@^12.1.0`)
 
-- Status: APPROVED
+- Status: VERIFIED
 - Baseline digest: `sha256:28e9eada8a07973f7d07a292e6c7710a53f4421e1e6b7f251aef4e26c2bb446c`
 - Requested by/at: `supervisor` (on behalf of `MOD-004` supply-chain gate) / `2026-12-20T02:50:00Z`
 - Business rationale: Installing the baseline-pinned `mongodb@6.x` driver (`6.22.0`) and `mongodb-memory-server@10.4.3` during `MOD-004` scaffolding triggered `npm audit --omit=dev` failure with **2 Critical vulnerabilities** in `mongodb < 7.9.0` (`GHSA-qmhq-mh7j-xr7c`: SRV validation traffic redirection; `GHSA-c5cf-gf4q-92vj`: OIDC ENVIRONMENT confusion bypassing `ALLOWED_HOSTS`), plus transitive `mongodb-memory-server <= 11.6.0` exposure. Upgrading before writing `Layer 4` MongoDB code eliminates critical supply-chain debt cleanly with zero rewrite cost.
