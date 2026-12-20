@@ -1,6 +1,15 @@
+export interface NormalizedLlmToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
 export interface NormalizedLlmMessage {
   role: "system" | "user" | "assistant" | "tool";
-  content: string;
+  content?: string | null;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: ReadonlyArray<NormalizedLlmToolCall>;
 }
 
 export interface NormalizedLlmRequest {
@@ -9,12 +18,21 @@ export interface NormalizedLlmRequest {
   temperature?: number;
   maxTokens?: number;
   stream: boolean;
+  tools?: ReadonlyArray<Record<string, unknown>>;
+  toolChoice?: string | Record<string, unknown>;
 }
 
 export interface LlmStreamHandle {
   readonly statusCode: number;
   readonly bodyStream: AsyncIterable<Uint8Array>;
   close(): void;
+}
+
+export interface SseStreamWriter {
+  commitHeaders(statusCode: number): void;
+  writeChunk(text: string): void;
+  end(): void;
+  isCommitted(): boolean;
 }
 
 export interface ILlmProviderClient {
