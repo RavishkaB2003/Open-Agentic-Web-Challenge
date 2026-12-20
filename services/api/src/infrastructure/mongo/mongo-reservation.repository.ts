@@ -3,10 +3,12 @@ import type { Collection, Db, Document } from "mongodb";
 import type { IReservationRepository } from "../../application/ports/repositories.ts";
 import type { TxContext } from "../../application/ports/transaction-manager.ts";
 import { PickupReservationAggregate, type HoldLineItem, type IpLockoutEntry } from "../../domain/entities/pickup-reservation-aggregate.ts";
+import { ValidationError } from "../../domain/errors/domain-error.ts";
 import type { PinAttemptOutcome } from "../../domain/policies/pin-verification-policy.ts";
 import { ClaimCode } from "../../domain/value-objects/claim-code.ts";
 import { MoneyCents } from "../../domain/value-objects/money-cents.ts";
 import { PICKUP_RESERVATIONS_COLLECTION } from "../../persistence/validators/index.ts";
+import { assertSafeInt, assertSafeString, clampLimit } from "./mongo-query-guards.ts";
 import { unwrapMongoSession } from "./mongo-session-tx-manager.ts";
 import { runPinLockoutPipeline } from "./pin-lockout-pipeline.ts";
 
@@ -50,10 +52,11 @@ export class MongoReservationRepository implements IReservationRepository {
   }
 
   async findPublicBoard(pharmacyId: string, limit = 50): Promise<PublicBoardEntryDto[]> {
+    const safePharmacy = assertSafeString(pharmacyId, "pharmacyId");
     const docs = await this.col.find(
-      { pharmacyId, status: { $in: ["RESERVED", "READY_FOR_PICKUP"] } },
+      { pharmacyId: { $eq: safePharmacy }, status: { $in: ["RESERVED", "READY_FOR_PICKUP"] } },
       { projection: { _id: 0, boardEntryId: 1, maskedCode: 1, status: 1, stagedBy: 1, counterInitials: 1, lockedTotalCents: 1, version: 1, createdAt: 1, expiresAt: 1, "lineItems.rxcui": 1 } },
-    ).sort({ createdAt: -1 }).limit(limit).toArray();
+    ).sort({ createdAt: -1 }).limit(clampLimit(limit, 100)).toArray();
     return docs.map((d) => ({
       boardEntryId: d.boardEntryId, maskedCode: d.maskedCode, status: d.status, stagedBy: d.stagedBy,
       counterInitials: d.counterInitials, itemCount: d.lineItems.length, lockedTotalCents: d.lockedTotalCents,
@@ -61,28 +64,39 @@ export class MongoReservationRepository implements IReservationRepository {
     }));
   }
 
-  async findByFullCode(fullCode: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ reservationCode: fullCode }); return d ? toDomain(d) : null; }
-  async findByBoardEntryId(boardEntryId: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ boardEntryId }); return d ? toDomain(d) : null; }
-  async findByIdempotencyKey(idempotencyKey: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ clientAttemptId: idempotencyKey }); return d ? toDomain(d) : null; }
+  async findByFullCode(fullCode: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ reservationCode: { $eq: assertSafeString(fullCode, "fullCode") } }); return d ? toDomain(d) : null; }
+  async findByBoardEntryId(boardEntryId: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ boardEntryId: { $eq: assertSafeString(boardEntryId, "boardEntryId") } }); return d ? toDomain(d) : null; }
+  async findByIdempotencyKey(idempotencyKey: string): Promise<PickupReservationAggregate | null> { const d = await this.col.findOne({ clientAttemptId: { $eq: assertSafeString(idempotencyKey, "idempotencyKey") } }); return d ? toDomain(d) : null; }
 
   async findExpiredIds(now: Date, limit: number): Promise<string[]> {
-    const docs = await this.col.find({ status: { $in: ["RESERVED", "READY_FOR_PICKUP"] }, expiresAt: { $lte: now } }, { projection: { _id: 0, boardEntryId: 1 } }).sort({ expiresAt: 1 }).limit(limit).toArray();
+    const docs = await this.col.find({ status: { $in: ["RESERVED", "READY_FOR_PICKUP"] }, expiresAt: { $lte: now } }, { projection: { _id: 0, boardEntryId: 1 } }).sort({ expiresAt: 1 }).limit(clampLimit(limit, 100)).toArray();
     return docs.map((d) => d.boardEntryId);
   }
 
   async markExpiredCas(boardEntryId: string, now: Date, tx: TxContext): Promise<PickupReservationAggregate | null> {
-    const d = await this.col.findOneAndUpdate({ boardEntryId, status: { $in: ["RESERVED", "READY_FOR_PICKUP"] }, expiresAt: { $lte: now } }, { $set: { status: "EXPIRED", updatedAt: now }, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
+    const safeId = assertSafeString(boardEntryId, "boardEntryId");
+    const d = await this.col.findOneAndUpdate({ boardEntryId: { $eq: safeId }, status: { $in: ["RESERVED", "READY_FOR_PICKUP"] }, expiresAt: { $lte: now } }, { $set: { status: "EXPIRED", updatedAt: now }, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
     return d ? toDomain(d) : null;
   }
 
   async stageReadyWithOcc(boardEntryId: string, expectedVersion: number, stagedBy: StagedByRole, now: Date, tx: TxContext): Promise<PickupReservationAggregate | null> {
-    const d = await this.col.findOneAndUpdate({ boardEntryId, status: "RESERVED", version: expectedVersion, expiresAt: { $gt: now } }, { $set: { status: "READY_FOR_PICKUP", stagedBy, updatedAt: now }, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
+    const safeId = assertSafeString(boardEntryId, "boardEntryId");
+    const safeVer = assertSafeInt(expectedVersion, "expectedVersion", 1);
+    const safeStagedBy = assertSafeString(stagedBy, "stagedBy") as StagedByRole;
+    const d = await this.col.findOneAndUpdate({ boardEntryId: { $eq: safeId }, status: "RESERVED", version: { $eq: safeVer }, expiresAt: { $gt: now } }, { $set: { status: "READY_FOR_PICKUP", stagedBy: safeStagedBy, updatedAt: now }, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
     return d ? toDomain(d) : null;
   }
 
   async updateStatusWithOcc(fullCode: string, expectedVersion: number, nextStatus: HoldStatus, stagedBy: StagedByRole | null, now: Date, tx: TxContext): Promise<PickupReservationAggregate | null> {
-    const setFields: Document = { status: nextStatus, updatedAt: now, ...(stagedBy !== null ? { stagedBy } : {}) };
-    const d = await this.col.findOneAndUpdate({ reservationCode: fullCode, version: expectedVersion, status: { $in: ["RESERVED", "READY_FOR_PICKUP"] }, expiresAt: { $gt: now } }, { $set: setFields, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
+    const safeCode = assertSafeString(fullCode, "fullCode");
+    const safeVer = assertSafeInt(expectedVersion, "expectedVersion", 1);
+    if (nextStatus !== "READY_FOR_PICKUP" && nextStatus !== "COMPLETED" && nextStatus !== "CANCELLED") {
+      throw new ValidationError(`Invalid target hold status "${String(nextStatus)}"`);
+    }
+    const statusFilter = nextStatus === "READY_FOR_PICKUP" ? "RESERVED" : { $in: ["RESERVED", "READY_FOR_PICKUP"] as HoldStatus[] };
+    const setFields: Document = { status: nextStatus, updatedAt: now };
+    if (nextStatus === "READY_FOR_PICKUP" && stagedBy !== null) setFields.stagedBy = assertSafeString(stagedBy, "stagedBy");
+    const d = await this.col.findOneAndUpdate({ reservationCode: { $eq: safeCode }, version: { $eq: safeVer }, status: statusFilter, expiresAt: { $gt: now } }, { $set: setFields, $inc: { version: 1 } }, { session: unwrapMongoSession(tx), returnDocument: "after" });
     return d ? toDomain(d) : null;
   }
 
@@ -91,6 +105,6 @@ export class MongoReservationRepository implements IReservationRepository {
   }
 
   async resetPinLockoutNonTx(fullCode: string, now: Date): Promise<void> {
-    await this.col.updateOne({ reservationCode: fullCode }, { $set: { globalFailedPinAttempts: 0, pinGlobalLockedUntil: null, pinLockoutsByIp: [], updatedAt: now } });
+    await this.col.updateOne({ reservationCode: { $eq: assertSafeString(fullCode, "fullCode") } }, { $set: { globalFailedPinAttempts: 0, pinGlobalLockedUntil: null, pinLockoutsByIp: [], updatedAt: now } });
   }
 }
