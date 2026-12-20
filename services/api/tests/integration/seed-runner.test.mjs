@@ -50,7 +50,10 @@ test("SLICE-M4-27 verify:db-types & idempotent seed: 44 drugs, 10 rules, 23 SKUs
         allergyClassTags: d.allergyClassTags,
       });
     }
+    const groupByRxcui = new Map(ALL_DRUG_SEEDS.map((d) => [d.rxcui, d.genericGroupId]));
     for (const a of ALL_ASSISTANCE_SEEDS) {
+      const expectedGroups = [...new Set(a.eligibleRxcuis.map((r) => groupByRxcui.get(r)))].sort();
+      assert.deepEqual([...a.eligibleGenericGroupIds].sort(), expectedGroups, `group alignment for ${a.programId}`);
       AssistanceProgramSchema.parse({
         programId: a.programId, programName: a.programName, programType: a.programType, sponsorName: a.sponsorName,
         eligibleFplBrackets: a.eligibleFplBrackets, eligibleInsuranceTiers: a.eligibleInsuranceTiers,
