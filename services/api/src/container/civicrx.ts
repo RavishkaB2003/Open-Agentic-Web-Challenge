@@ -49,6 +49,7 @@ export function mountCivicRxContainer(opts: CivicRxContainerOptions) {
   app.get("/api/health/live", healthController.live);
   app.get("/api/health/ready", healthController.ready);
   app.get("/api/civicrx/drugs", ipResolver.resolve("civicrx"), rateLimitGuard.limitRoute("civicrx", 60, 60_000), civicRxController.searchDrugs);
+  app.get("/api/civicrx/drugs/search", ipResolver.resolve("civicrx"), rateLimitGuard.limitRoute("civicrx", 60, 60_000), civicRxController.searchDrugs);
   app.get("/api/civicrx/drugs/:rxcui/equivalence", ipResolver.resolve("civicrx"), rateLimitGuard.limitRoute("civicrx", 60, 60_000), civicRxController.getEquivalence);
   app.post("/api/civicrx/subsidies/evaluate", ipResolver.resolve("civicrx"), rateLimitGuard.limitRoute("civicrx", 60, 60_000), civicRxController.evaluateSubsidies);
   app.post("/mcp", ipResolver.resolve("mcp"), rateLimitGuard.limitRoute("mcp", 60, 60_000), mcpController.handlePost);

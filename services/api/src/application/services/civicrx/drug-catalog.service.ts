@@ -41,6 +41,18 @@ export class DrugCatalogService {
     else if (params.allergyClass) rows = await this.drugRepo.findByAllergyClass(params.allergyClass);
     else if (params.q) rows = await this.drugRepo.searchByQuery(params.q, params.limit ?? 20);
     else rows = await this.drugRepo.findByCarePackId("diabetes");
+    if (params.allergyClass && params.carePackId) {
+      rows = rows.filter((r) => r.props.allergyClassTags.includes(params.allergyClass!));
+    }
+    if (params.q && (params.carePackId || params.allergyClass)) {
+      const ql = params.q.toLowerCase();
+      rows = rows.filter((r) =>
+        r.props.displayName.toLowerCase().includes(ql)
+        || r.props.activeIngredient.toLowerCase().includes(ql)
+        || r.props.rxcui.value.startsWith(ql)
+        || r.props.ndc11.startsWith(ql)
+        || r.props.brandExamples.some((b) => b.toLowerCase().includes(ql)));
+    }
     return { items: rows.slice(0, params.limit ?? 20).map(toDrugDto), sourceMode: "SEEDED_FALLBACK" };
   }
 

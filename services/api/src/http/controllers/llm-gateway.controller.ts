@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
+import { CANONICAL_LLM_MODEL } from "@carebasket/contracts/llm";
 import type { SseStreamWriter } from "../../application/ports/external-clients.ts";
 import type { LlmGatewayService } from "../../application/services/llm/llm-gateway.service.ts";
 import type { ContextualRequest } from "../middleware/correlation-id.middleware.ts";
@@ -10,6 +11,10 @@ export class LlmGatewayController {
   constructor(llmGatewayService: LlmGatewayService) {
     this.llmGatewayService = llmGatewayService;
   }
+
+  listModels = (_req: Request, res: Response): void => {
+    res.status(200).json({ object: "list", data: [{ id: CANONICAL_LLM_MODEL, object: "model" }] });
+  };
 
   chatCompletions = async (req: Request, res: Response): Promise<void> => {
     const ctx = (req as ContextualRequest).ctx;
