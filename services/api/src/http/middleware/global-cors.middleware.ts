@@ -24,18 +24,19 @@ export class GlobalCorsMiddleware {
       if (policy === "WILDCARD") {
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Correlation-Id");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, X-Correlation-Id");
         if (req.method === "OPTIONS") { res.status(204).end(); return; }
         next(); return;
       }
       res.setHeader("Vary", "Origin");
       const allowSet = policy === "OWNED_ORIGINS" ? this.ownedOrigins : policy === "CAREBASKET_AND_GREENLEAF" ? this.carebasketAndGreenleaf : this.greenleafOnly;
-      if (origin && !allowSet.has(origin)) { next(new OriginDeniedError()); return; }
+      const missingRequiredOrigin = policy === "OWNED_ORIGINS" && !origin;
+      if (missingRequiredOrigin || (origin && !allowSet.has(origin))) { next(new OriginDeniedError()); return; }
       if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
       const allowHeaders = policy === "OWNED_ORIGINS"
         ? "Content-Type, Authorization, X-Correlation-Id"
         : "Content-Type, X-Correlation-Id, Idempotency-Key, If-Match, X-Pharmacist-Token, Last-Event-ID";
-      res.setHeader("Access-Control-Allow-Methods", policy === "OWNED_ORIGINS" ? "POST, OPTIONS" : "GET, POST, PATCH, OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", policy === "OWNED_ORIGINS" ? "GET, POST, OPTIONS" : "GET, POST, PATCH, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", allowHeaders);
       if (req.method === "OPTIONS") { res.status(204).end(); return; }
       next();

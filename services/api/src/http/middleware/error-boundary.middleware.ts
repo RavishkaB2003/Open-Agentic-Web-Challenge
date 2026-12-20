@@ -72,7 +72,7 @@ export class ErrorBoundaryMiddleware {
 
     if (res.headersSent) { res.end(); return; }
     if (retryAfterSeconds !== undefined) res.setHeader("Retry-After", String(retryAfterSeconds));
-    if (statusCode === 429 && req.path === "/api/llm/v1/chat/completions") {
+    if (statusCode === 429 && req.path.replace(/\/+$/, "") === "/api/llm/v1/chat/completions") {
       res.status(429).type("text/plain; charset=utf-8").send(message);
       return;
     }

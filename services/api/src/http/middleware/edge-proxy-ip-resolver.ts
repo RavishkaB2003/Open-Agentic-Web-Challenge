@@ -34,8 +34,6 @@ export class EdgeProxyIpResolver {
         const forwardedClientIp = req.header("x-forwarded-client-ip")?.trim() ?? "";
         if (secretHeader && constantTimeStringEqual(secretHeader, this.edgeProxySecret) && isIP(forwardedClientIp) !== 0) {
           clientIp = forwardedClientIp;
-        } else {
-          clientIp = req.socket?.remoteAddress || "127.0.0.1";
         }
       }
       const creq = req as ContextualRequest;

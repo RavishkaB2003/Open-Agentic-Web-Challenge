@@ -48,10 +48,16 @@ export function createCoreContainer(opts: CoreContainerOptions): CoreContainer {
   app.use("/api/civicrx", cors.forPolicy("WILDCARD"));
   app.use("/mcp", cors.forPolicy("WILDCARD"));
   app.use("/api/llm", cors.forPolicy("OWNED_ORIGINS"));
+  const greenleafOnlyCors = cors.forPolicy("GREENLEAF_ONLY");
+  const cbAndGlCors = cors.forPolicy("CAREBASKET_AND_GREENLEAF");
   app.use("/api/pharmacy/inventory", cors.forPolicy("WILDCARD"));
-  app.use("/api/pharmacy/board", cors.forPolicy("CAREBASKET_AND_GREENLEAF"));
-  app.use("/api/pharmacy/reservations", cors.forPolicy("CAREBASKET_AND_GREENLEAF"));
-  app.use("/api/pharmacy/events", cors.forPolicy("CAREBASKET_AND_GREENLEAF"));
+  app.use("/api/pharmacy/quotes", cors.forPolicy("WILDCARD"));
+  app.use("/api/pharmacy/board", greenleafOnlyCors);
+  app.use("/api/pharmacy/events", greenleafOnlyCors);
+  app.use("/api/pharmacy/reservations", (req, res, next) => {
+    if (req.path.startsWith("/by-idempotency/")) cbAndGlCors(req, res, next);
+    else greenleafOnlyCors(req, res, next);
+  });
   app.use(express.json({ limit: "64kb" }));
   app.use(noSqlGuardMiddleware);
 
