@@ -25,8 +25,8 @@ export class OpenFdaAdapter implements IOpenFdaClient {
     const url = `${this.baseUrl}?search=openfda.rxcui:%22${encodeURIComponent(rxcui)}%22&limit=1`;
     try {
       const res = await this.fetchImpl(url, { method: "GET", headers: { accept: "application/json" }, signal: combined });
-      if (res.status === 429 || res.status >= 500) { this.breaker.recordFailure(this.clock.now()); return null; }
-      if (!res.ok) return null;
+      if (res.status === 429 || res.status >= 500) { void res.body?.cancel().catch(() => {}); this.breaker.recordFailure(this.clock.now()); return null; }
+      if (!res.ok) { void res.body?.cancel().catch(() => {}); return null; }
       const json = (await res.json()) as unknown;
       this.breaker.recordSuccess();
       return json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : null;
