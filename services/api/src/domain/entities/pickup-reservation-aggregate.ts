@@ -22,7 +22,7 @@ export interface PickupReservationProps {
   lineItems: ReadonlyArray<HoldLineItem>; createdAt: Date; updatedAt: Date; expiresAt: Date; purgeAt: Date;
 }
 
-const TERMINAL_STATUSES = new Set<HoldStatus>(["COMPLETED", "CANCELLED", "EXPIRED"]);
+const NON_EXPIRY_TERMINALS = new Set<HoldStatus>(["COMPLETED", "CANCELLED"]);
 
 export class PickupReservationAggregate {
   readonly props: PickupReservationProps;
@@ -58,6 +58,9 @@ export class PickupReservationAggregate {
 
   assertStageReadyValid(expectedVersion: number, now: Date): void {
     const currentResource = this.toPublicBoardProjection() as unknown as Record<string, unknown>;
+    if (NON_EXPIRY_TERMINALS.has(this.props.status)) {
+      throw new OccVersionConflictError("Hold is already in a terminal state", { currentResource });
+    }
     if (this.props.status === "EXPIRED" || now.getTime() >= this.props.expiresAt.getTime()) {
       throw new ReservationExpiredError("Reservation hold has expired", { currentResource });
     }
@@ -68,10 +71,16 @@ export class PickupReservationAggregate {
 
   assertTransitionAllowed(targetStatus: HoldStatus, expectedVersion: number, now: Date): void {
     const currentResource = this.toPublicBoardProjection() as unknown as Record<string, unknown>;
+    if (NON_EXPIRY_TERMINALS.has(this.props.status)) {
+      throw new OccVersionConflictError("Hold is already in a terminal state", { currentResource });
+    }
     if (this.props.status === "EXPIRED" || now.getTime() >= this.props.expiresAt.getTime()) {
       throw new ReservationExpiredError("Reservation hold has expired", { currentResource });
     }
-    if (TERMINAL_STATUSES.has(this.props.status) || this.props.version !== expectedVersion || targetStatus === "RESERVED") {
+    const validTarget = this.props.status === "RESERVED"
+      ? (targetStatus === "READY_FOR_PICKUP" || targetStatus === "COMPLETED" || targetStatus === "CANCELLED")
+      : (this.props.status === "READY_FOR_PICKUP" && (targetStatus === "COMPLETED" || targetStatus === "CANCELLED"));
+    if (!validTarget || this.props.version !== expectedVersion) {
       throw new OccVersionConflictError("Hold status transition conflicts with current state", { currentResource });
     }
   }

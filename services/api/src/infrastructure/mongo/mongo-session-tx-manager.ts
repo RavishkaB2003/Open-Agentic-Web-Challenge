@@ -55,12 +55,16 @@ export class MongoSessionTransactionManager implements ITransactionManager {
         session.startTransaction(CANONICAL_TX_OPTIONS);
         try {
           const result = await work(new MongoTxContext(session));
-          while (true) {
+          const maxCommitRetries = 5;
+          for (let commitAttempt = 0; commitAttempt <= maxCommitRetries; commitAttempt += 1) {
             try {
               await session.commitTransaction();
               return result;
             } catch (commitErr) {
-              if (hasLabel(commitErr, "UnknownTransactionCommitResult") && this.clock.nowMs() < deadlineMs) continue;
+              if (hasLabel(commitErr, "UnknownTransactionCommitResult") && commitAttempt < maxCommitRetries && this.clock.nowMs() < deadlineMs) {
+                await this.sleepFn(15 + randomInt(0, 31));
+                continue;
+              }
               throw commitErr;
             }
           }
