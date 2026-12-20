@@ -16,16 +16,17 @@ export class BoundedSemaphore {
   queuedCount(): number { return this.waiters.length; }
 
   async runWithPermit<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.active >= this.maxConcurrency) {
+    if (this.active < this.maxConcurrency) {
+      this.active += 1;
+    } else {
       await new Promise<void>((resolve) => { this.waiters.push(resolve); });
     }
-    this.active += 1;
     try {
       return await fn();
     } finally {
-      this.active -= 1;
       const next = this.waiters.shift();
       if (next) next();
+      else this.active -= 1;
     }
   }
 }
