@@ -5,6 +5,7 @@ import { DrugCatalogItem } from "../../domain/entities/drug-catalog-item.ts";
 import { MoneyCents } from "../../domain/value-objects/money-cents.ts";
 import { RxCui } from "../../domain/value-objects/rx-cui.ts";
 import { DRUGS_NADAC_COLLECTION } from "../../persistence/validators/index.ts";
+import { assertSafeString, assertSafeStringArray, clampLimit } from "./mongo-query-guards.ts";
 
 interface DrugDoc extends Document {
   rxcui: string; ndc11: string; displayName: string; activeIngredient: string;
@@ -38,37 +39,41 @@ export class MongoDrugRepository implements IDrugRepository {
   constructor(db: Db) { this.col = db.collection<DrugDoc>(DRUGS_NADAC_COLLECTION); }
 
   async findByRxcui(rxcui: string): Promise<DrugCatalogItem | null> {
-    const doc = await this.col.findOne({ rxcui });
+    const doc = await this.col.findOne({ rxcui: { $eq: assertSafeString(rxcui, "rxcui") } });
     return doc ? toDomain(doc) : null;
   }
 
   async findByRxcuis(rxcuis: ReadonlyArray<string>): Promise<DrugCatalogItem[]> {
-    if (rxcuis.length === 0) return [];
-    return (await this.col.find({ rxcui: { $in: [...rxcuis] } }).toArray()).map(toDomain);
+    const safe = assertSafeStringArray(rxcuis, "rxcuis");
+    if (safe.length === 0) return [];
+    return (await this.col.find({ rxcui: { $in: safe } }).toArray()).map(toDomain);
   }
 
   async findByNdc11(ndc11: string): Promise<DrugCatalogItem | null> {
-    const doc = await this.col.findOne({ ndc11 });
+    const doc = await this.col.findOne({ ndc11: { $eq: assertSafeString(ndc11, "ndc11") } });
     return doc ? toDomain(doc) : null;
   }
 
   async findEquivalenceGroup(genericGroupId: string): Promise<DrugCatalogItem[]> {
-    const docs = await this.col.find({ genericGroupId }).sort({ isBrand: 1, nadacUnitPriceCents: 1 }).toArray();
+    const docs = await this.col.find({ genericGroupId: { $eq: assertSafeString(genericGroupId, "genericGroupId") } }).sort({ isBrand: 1, nadacUnitPriceCents: 1 }).toArray();
     return docs.map(toDomain);
   }
 
   async searchByQuery(q: string, limit = 20): Promise<DrugCatalogItem[]> {
-    const norm = q.trim().toLowerCase().replace(/[^a-z0-9-]+/g, " ").trim().split(/\s+/)[0] ?? "";
+    const safeQ = assertSafeString(q, "q");
+    const norm = safeQ.trim().toLowerCase().replace(/[^a-z0-9-]+/g, " ").trim().split(/\s+/)[0] ?? "";
     if (norm.length < 2) return [];
     const filter = { searchTokens: { $elemMatch: { $gte: norm, $lt: nextPrefixBound(norm) } } };
-    return (await this.col.find(filter).limit(Math.min(Math.max(1, limit), 50)).toArray()).map(toDomain);
+    return (await this.col.find(filter).limit(clampLimit(limit, 50)).toArray()).map(toDomain);
   }
 
   async findByCarePackId(carePackId: CarePackId): Promise<DrugCatalogItem[]> {
-    return (await this.col.find({ carePackIds: `care_pack_${carePackId}` }).toArray()).map(toDomain);
+    const safe = assertSafeString(carePackId, "carePackId");
+    return (await this.col.find({ carePackIds: { $eq: `care_pack_${safe}` } }).toArray()).map(toDomain);
   }
 
   async findByAllergyClass(tag: AllergyClassTag): Promise<DrugCatalogItem[]> {
-    return (await this.col.find({ allergyClassTags: tag }).toArray()).map(toDomain);
+    const safeTag = assertSafeString(tag, "tag") as AllergyClassTag;
+    return (await this.col.find({ allergyClassTags: { $eq: safeTag } }).toArray()).map(toDomain);
   }
 }
