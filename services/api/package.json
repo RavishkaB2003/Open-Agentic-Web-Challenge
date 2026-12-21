@@ -9,6 +9,8 @@
     "test:unit": "node --experimental-strip-types --test tests/unit/*.test.mjs",
     "test:integration": "node --experimental-strip-types --test tests/integration/*.test.mjs",
     "test:http": "node --experimental-strip-types --test tests/integration/civicrx-mcp-llm-http.test.mjs",
+    "test:api-matrix": "node --experimental-strip-types --test tests/integration/pharmacy-http-concurrency.test.mjs",
+    "start": "node --experimental-strip-types src/main.ts",
     "verify:schema": "node --experimental-strip-types --test tests/integration/schema-bootstrap.test.mjs",
     "verify:db-types": "node --experimental-strip-types --test tests/integration/seed-runner.test.mjs",
     "seed": "node --experimental-strip-types src/seeds/seed-runner.ts"
