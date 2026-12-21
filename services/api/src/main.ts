@@ -18,8 +18,10 @@ export async function startServer(rawEnv: Record<string, string | undefined> = p
   const close = async (): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    await new Promise<void>((resolve) => { server.close(() => resolve()); });
+    const closed = new Promise<void>((resolve) => { server.close(() => resolve()); });
     await container.dispose();
+    server.closeIdleConnections?.();
+    await closed;
     await mongoClient.close();
   };
 

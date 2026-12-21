@@ -3,7 +3,7 @@ import { StageBoardReadyRequestSchema, type PublicBoardEntryDto, type StagedByRo
 import type { IReservationRepository } from "../../ports/repositories.ts";
 import type { IClock, ISseBroker } from "../../ports/runtime-ports.ts";
 import type { ITransactionManager } from "../../ports/transaction-manager.ts";
-import { OccVersionConflictError, ReservationExpiredError, ResourceNotFoundError, ValidationError } from "../../../domain/errors/domain-error.ts";
+import { OccVersionConflictError, ReservationExpiredError, ResourceNotFoundError, TransactionConflictExhaustedError, ValidationError } from "../../../domain/errors/domain-error.ts";
 import type { IdempotencyLeaseCoordinator } from "../civicrx/idempotency-lease-coordinator.ts";
 import type { ReservationExpirySweeper } from "./reservation-expiry-sweeper.ts";
 
@@ -53,7 +53,7 @@ export class StageBoardReadyUseCase {
           return entry;
         });
       } catch (txErr) {
-        if (txErr instanceof StageConflictSignal) {
+        if (txErr instanceof StageConflictSignal || txErr instanceof TransactionConflictExhaustedError) {
           const fresh = await reservationRepo.findByBoardEntryId(cmd.boardEntryId);
           if (!fresh) throw new ResourceNotFoundError("Board entry not found");
           const cur = fresh.toPublicBoardProjection() as unknown as Record<string, unknown>;

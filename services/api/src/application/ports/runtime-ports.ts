@@ -7,6 +7,7 @@ export interface ISseClientSink {
 }
 
 export interface ISseBroker {
+  assertCanSubscribe?(callerIpHmac: string): void;
   subscribe(sink: ISseClientSink, callerIpHmac: string, lastEventId: string | null): void;
   publish(eventName: string, payload: unknown): void;
   getActiveClientCount(): number;

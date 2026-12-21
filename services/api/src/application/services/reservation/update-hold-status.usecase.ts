@@ -2,7 +2,7 @@ import { DISPENSING_FEE_CENTS, UpdateHoldStatusRequestSchema, type PublicBoardEn
 import type { IInventoryRepository, IReservationRepository } from "../../ports/repositories.ts";
 import type { IClock, ISseBroker } from "../../ports/runtime-ports.ts";
 import type { ITransactionManager } from "../../ports/transaction-manager.ts";
-import { OccVersionConflictError, PharmacistAuthMissingError, ReservationExpiredError, ResourceNotFoundError } from "../../../domain/errors/domain-error.ts";
+import { OccVersionConflictError, PharmacistAuthMissingError, ReservationExpiredError, ResourceNotFoundError, TransactionConflictExhaustedError } from "../../../domain/errors/domain-error.ts";
 import { ClaimCode } from "../../../domain/value-objects/claim-code.ts";
 import type { IdempotencyLeaseCoordinator } from "../civicrx/idempotency-lease-coordinator.ts";
 import type { PinLockoutService } from "./pin-lockout.service.ts";
@@ -55,7 +55,15 @@ export class UpdateHoldStatusUseCase {
             throw new OccVersionConflictError("Hold cannot be unlocked at this version/status", { currentResource: cur });
           }
           await pinLockoutService.resetLockoutByOperator(agg, true, now);
-          await txManager.withTransaction((tx) => leaseCoordinator.completeInTx(lease, { httpStatus: 200, responseBody: cur }, tx));
+          try {
+            await txManager.withTransaction((tx) => leaseCoordinator.completeInTx(lease, { httpStatus: 200, responseBody: cur }, tx));
+          } catch (txErr) {
+            if (txErr instanceof TransactionConflictExhaustedError) {
+              const fresh = (await reservationRepo.findByFullCode(claim.fullCode)) ?? agg;
+              throw new OccVersionConflictError("Concurrent write conflict on unlock", { currentResource: fresh.toPublicBoardProjection() as unknown as Record<string, unknown> });
+            }
+            throw txErr;
+          }
           return { httpStatus: 200, entry: agg.toPublicBoardProjection(), replayed: false };
         }
       } else {
@@ -78,7 +86,7 @@ export class UpdateHoldStatusUseCase {
           return { entry, stocks };
         });
       } catch (txErr) {
-        if (txErr instanceof StatusConflictSignal) {
+        if (txErr instanceof StatusConflictSignal || txErr instanceof TransactionConflictExhaustedError) {
           const fresh = await reservationRepo.findByFullCode(claim.fullCode);
           if (!fresh) throw new ResourceNotFoundError(`Reservation "${claim.maskedCode}" not found`);
           const cur = fresh.toPublicBoardProjection() as unknown as Record<string, unknown>;
