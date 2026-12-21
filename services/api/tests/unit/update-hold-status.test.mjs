@@ -7,7 +7,7 @@ import { PinLockoutService } from "../../src/application/services/reservation/pi
 import { ReservationExpirySweeper } from "../../src/application/services/reservation/reservation-expiry-sweeper.ts";
 import { ReservationHoldService } from "../../src/application/services/reservation/reservation-hold.service.ts";
 import { UpdateHoldStatusUseCase } from "../../src/application/services/reservation/update-hold-status.usecase.ts";
-import { PinInvalidError, PinLockedOutError, ReservationExpiredError } from "../../src/domain/errors/domain-error.ts";
+import { OccVersionConflictError, PinInvalidError, PinLockedOutError, ReservationExpiredError, TransactionConflictExhaustedError } from "../../src/domain/errors/domain-error.ts";
 import { createInMemoryPharmacyRepos } from "../doubles/in-memory-pharmacy-repos.mjs";
 
 test("UpdateHoldStatusUseCase enforces lazy expiry, PIN lockout + override UNLOCK, COMPLETED/CANCELLED stock transitions, and lease release", async () => {
@@ -50,4 +50,8 @@ test("UpdateHoldStatusUseCase enforces lazy expiry, PIN lockout + override UNLOC
   const { receipt: h3 } = await holdSvc.createHold(randomUUID(), { items: [{ rxcui: "861007", quantity: 30, expectedInventoryVersion: s2.props.version, quotedUnitNadacCents: s2.props.unitNadacCents.cents }], pin: "1111" }, now);
   const late = new Date(now.getTime() + 25 * 3_600_000);
   await assert.rejects(() => uc.execute({ fullCode: h3.reservationCode, idempotencyKey: randomUUID(), body: { targetStatus: "CANCELLED", verificationMode: "CUSTOMER_PIN", pin: "1111", expectedVersion: 1 }, callerIpHmac: ip, operatorVerified: false, now: late }), ReservationExpiredError);
+
+  const { receipt: h4 } = await holdSvc.createHold(randomUUID(), { items: [{ rxcui: "861007", quantity: 30, expectedInventoryVersion: r.inv.get("861007").props.version, quotedUnitNadacCents: r.inv.get("861007").props.unitNadacCents.cents }], pin: "2222" }, now);
+  const conflictUc = new UpdateHoldStatusUseCase({ txManager: { withTransaction: async () => { throw new TransactionConflictExhaustedError(); } }, inventoryRepo: r.inventoryRepo, reservationRepo: r.reservationRepo, leaseCoordinator, expirySweeper: sweeper, pinLockoutService, sseBroker: r.sseBroker, clock });
+  await assert.rejects(() => conflictUc.execute({ fullCode: h4.reservationCode, idempotencyKey: randomUUID(), body: { targetStatus: "COMPLETED", verificationMode: "CUSTOMER_PIN", pin: "2222", expectedVersion: 1 }, callerIpHmac: ip, operatorVerified: false, now }), (e) => e instanceof OccVersionConflictError && Boolean(e.currentResource));
 });

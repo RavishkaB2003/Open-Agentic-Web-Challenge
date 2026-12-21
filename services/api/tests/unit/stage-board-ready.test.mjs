@@ -6,7 +6,7 @@ import { HoldTransactionRunner } from "../../src/application/services/reservatio
 import { ReservationExpirySweeper } from "../../src/application/services/reservation/reservation-expiry-sweeper.ts";
 import { ReservationHoldService } from "../../src/application/services/reservation/reservation-hold.service.ts";
 import { StageBoardReadyUseCase } from "../../src/application/services/reservation/stage-board-ready.usecase.ts";
-import { OccVersionConflictError, ReservationExpiredError } from "../../src/domain/errors/domain-error.ts";
+import { OccVersionConflictError, ReservationExpiredError, TransactionConflictExhaustedError } from "../../src/domain/errors/domain-error.ts";
 import { createInMemoryPharmacyRepos } from "../doubles/in-memory-pharmacy-repos.mjs";
 
 test("StageBoardReadyUseCase stages RESERVED -> READY_FOR_PICKUP with OCC, replays idempotently, and releases lease on conflict/expiry", async () => {
@@ -34,4 +34,8 @@ test("StageBoardReadyUseCase stages RESERVED -> READY_FOR_PICKUP with OCC, repla
 
   const late = new Date(now.getTime() + 25 * 3_600_000);
   await assert.rejects(() => useCase.stageReady({ boardEntryId: receipt.boardEntryId, idempotencyKey: randomUUID(), expectedVersion: 2, stagedBy: "BOARD_VIEWER", now: late }), ReservationExpiredError);
+
+  const { receipt: h2 } = await holdSvc.createHold(randomUUID(), { items: [{ rxcui: "861007", quantity: 30, expectedInventoryVersion: r.inv.get("861007").props.version, quotedUnitNadacCents: r.inv.get("861007").props.unitNadacCents.cents }], pin: "1111" }, now);
+  const conflictUc = new StageBoardReadyUseCase({ txManager: { withTransaction: async () => { throw new TransactionConflictExhaustedError(); } }, reservationRepo: r.reservationRepo, leaseCoordinator, expirySweeper: sweeper, sseBroker: r.sseBroker, clock });
+  await assert.rejects(() => conflictUc.stageReady({ boardEntryId: h2.boardEntryId, idempotencyKey: randomUUID(), expectedVersion: 1, stagedBy: "BOARD_VIEWER", now }), (e) => e instanceof OccVersionConflictError && Boolean(e.currentResource));
 });

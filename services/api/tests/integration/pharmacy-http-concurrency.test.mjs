@@ -22,7 +22,8 @@ test("Real Express 5 + MongoDB 7.0.14 pharmacy API matrix: parallel OCC 409, 202
   await client.connect();
   const db = client.db(ENV.MONGODB_DB);
   await runSeed(db);
-  const container = ApiContainer.create(ENV, client, { logger: () => {}, pharmacyReadCap: 60, pharmacyWriteCap: 30, sseHeartbeatMs: 0 });
+  const logs = [];
+  const container = ApiContainer.create(ENV, client, { logger: (rec) => logs.push(rec), pharmacyReadCap: 60, pharmacyWriteCap: 30, sseHeartbeatMs: 0 });
   const server = await new Promise((resolve) => { const s = container.app.listen(0, "127.0.0.1", () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const sseAbort = new AbortController(); let sseText = "";
@@ -61,6 +62,11 @@ test("Real Express 5 + MongoDB 7.0.14 pharmacy API matrix: parallel OCC 409, 202
     assert.equal((await fetch(`${base}/api/pharmacy/reservations`, { headers: { Origin: CB } })).status, 403);
     assert.equal((await fetch(`${base}/api/pharmacy/reservations`, { headers: { Origin: GL } })).status, 200);
 
+    const stgBad = await fetch(`${base}/api/pharmacy/board/${winner.body.boardEntryId}/stage-ready`, {
+      method: "PATCH", headers: { Origin: GL, "Content-Type": "application/json", "Idempotency-Key": randomUUID(), "If-Match": '"1"' }, body: JSON.stringify({ expectedVersion: 1, extraKey: true }),
+    });
+    assert.equal(stgBad.status, 400);
+    assert.equal((await fetch(`${base}/api/pharmacy/events?$ne=1`, { headers: { Origin: GL } })).status, 400);
     const stg = await fetch(`${base}/api/pharmacy/board/${winner.body.boardEntryId}/stage-ready`, {
       method: "PATCH", headers: { Origin: GL, "Content-Type": "application/json", "Idempotency-Key": randomUUID(), "If-Match": '"1"' }, body: JSON.stringify({ expectedVersion: 1 }),
     });
@@ -83,6 +89,12 @@ test("Real Express 5 + MongoDB 7.0.14 pharmacy API matrix: parallel OCC 409, 202
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
     }), { API_UPSTREAM_ORIGIN: base, EDGE_PROXY_SECRET: ENV.EDGE_PROXY_SECRET });
     assert.equal(proxyRes.status, 200);
+    assert.ok(proxyRes.headers.get("x-correlation-id"));
+    const proxyDown = await handleMcpProxy(new Request("https://civicrx.example/mcp", { method: "POST", body: "{}" }), { API_UPSTREAM_ORIGIN: "https://down.invalid", EDGE_PROXY_SECRET: ENV.EDGE_PROXY_SECRET }, async () => { throw new Error("ECONNREFUSED"); });
+    assert.equal(proxyDown.status, 502);
+    assert.equal(proxyDown.headers.get("access-control-allow-origin"), "*");
+    assert.ok(!JSON.stringify(logs).includes(winner.body.reservationCode));
+    assert.ok(!JSON.stringify(logs).includes(winner.k));
     sseAbort.abort(); await pump;
   } finally {
     sseAbort.abort(); await container.dispose();

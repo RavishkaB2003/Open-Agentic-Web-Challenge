@@ -32,7 +32,7 @@ test("ReservationHoldService creates hold, replays idempotently, emits masked SS
   assert.equal(res2.receipt.reservationCode, res1.receipt.reservationCode);
   assert.equal(r.events.length, 2);
 
-  await assert.rejects(() => svc.createHold(key, { ...payload, pin: "9999" }, now), IdempotencyPayloadMismatchError);
+  await assert.rejects(() => svc.createHold(key, { ...payload, counterInitials: "ZZ" }, now), IdempotencyPayloadMismatchError);
 
   const staleKey = randomUUID();
   await assert.rejects(() => svc.createHold(staleKey, payload, now), (err) => err instanceof OccVersionConflictError && err.currentResource?.version === 2);
