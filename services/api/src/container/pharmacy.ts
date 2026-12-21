@@ -50,7 +50,7 @@ export function mountPharmacyContainer(opts: PharmacyContainerOptions) {
   const readLim = rateLimitGuard.limitRoute("pharmacy_read", opts.pharmacyReadCap ?? 30, 60_000);
   const writeLim = rateLimitGuard.limitRoute("pharmacy_write", opts.pharmacyWriteCap ?? 10, 60_000);
 
-  app.get("/api/pharmacy/events", ipResolver.resolve("pharmacy_sse"), sseController.streamEvents);
+  app.get("/api/pharmacy/events", ipResolver.resolve("pharmacy_sse"), readLim, sseController.streamEvents);
   app.get("/api/pharmacy/inventory", ipResolver.resolve("pharmacy_read"), readLim, controller.listInventory);
   app.post("/api/pharmacy/quotes", ipResolver.resolve("pharmacy_read"), readLim, controller.createQuote);
   app.get("/api/pharmacy/reservations", ipResolver.resolve("pharmacy_read"), readLim, controller.listBoard);

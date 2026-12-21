@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { StageBoardReadyRequestSchema } from "@carebasket/contracts/pharmacy";
 import type { PharmacyInventoryService } from "../../application/services/civicrx/pharmacy-inventory.service.ts";
 import type { ReservationHoldService } from "../../application/services/reservation/reservation-hold.service.ts";
 import type { ReservationQueryService } from "../../application/services/reservation/reservation-query.service.ts";
@@ -68,13 +69,15 @@ export class PharmacyController {
   stageReady = async (req: Request, res: Response): Promise<void> => {
     const idempotencyKey = requireIdempotencyKey(req);
     const ifMatchVer = requireIfMatchVersion(req);
-    const bodyObj = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const bodyObj = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? { ...(req.body as Record<string, unknown>) } : {};
     if (bodyObj.expectedVersion !== undefined && bodyObj.expectedVersion !== ifMatchVer) {
       throw new ValidationError("If-Match header does not match body expectedVersion");
     }
+    StageBoardReadyRequestSchema.parse({ ...bodyObj, expectedVersion: ifMatchVer });
     const boardEntryId = typeof req.params.boardEntryId === "string" ? req.params.boardEntryId : "";
     const stagedBy = (req as ContextualRequest).ctx?.operatorVerified ? "PHARMACIST_OPERATOR" : "BOARD_VIEWER";
     const result = await this.deps.stageReadyUseCase.stageReady({ boardEntryId, idempotencyKey, expectedVersion: ifMatchVer, stagedBy });
+    res.setHeader("X-Idempotency-Replayed", String(result.replayed));
     res.setHeader("ETag", `"${result.entry.version}"`);
     res.status(result.httpStatus).json(result.entry);
   };
@@ -94,6 +97,7 @@ export class PharmacyController {
       callerIpHmac: ctx?.callerIpHmac ?? "0".repeat(64),
       operatorVerified: ctx?.operatorVerified === true,
     });
+    res.setHeader("X-Idempotency-Replayed", String(result.replayed));
     res.setHeader("ETag", `"${result.entry.version}"`);
     res.status(result.httpStatus).json(result.entry);
   };

@@ -17,6 +17,16 @@ export interface SafeLogRecord {
 
 export type StructuredSafeLogger = (record: SafeLogRecord) => void;
 
+const FULL_CODE_RE = /GL-[0-9A-HJKMNP-TV-Z]{6}([0-9A-HJKMNP-TV-Z]{2})/g;
+const UUID_V4_RE = /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi;
+
+function safeRouteLabel(req: Request): string {
+  const matched = req.route && typeof (req.route as { path?: unknown }).path === "string"
+    ? `${req.baseUrl}${(req.route as { path: string }).path}`
+    : req.path;
+  return matched.replace(FULL_CODE_RE, "GL-****$1").replace(UUID_V4_RE, ":uuid");
+}
+
 export class ErrorBoundaryMiddleware {
   private readonly logger: StructuredSafeLogger;
 
@@ -63,7 +73,7 @@ export class ErrorBoundaryMiddleware {
       timestamp: new Date().toISOString(),
       level: statusCode >= 500 ? "error" : "warn",
       correlationId,
-      route: req.path,
+      route: safeRouteLabel(req),
       method: req.method,
       statusCode,
       durationMs,

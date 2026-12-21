@@ -22,7 +22,7 @@ export class ReservationHoldService {
     const { txRunner, leaseCoordinator, reservationRepo, pinHasher, sseBroker } = this.deps;
     const parsed = CreateReservationRequestSchema.parse(rawInput);
     const sortedItems = RxCui.sortAndDeduplicateItems(parsed.items);
-    const canonicalBody = { items: sortedItems, pin: parsed.pin, counterInitials: parsed.counterInitials ?? null };
+    const canonicalBody = { items: sortedItems, counterInitials: parsed.counterInitials ?? null };
     const lease = await leaseCoordinator.acquireLease({
       endpointScope: "POST:/api/pharmacy/reservations", clientKey: idempotencyKey,
       method: "POST", canonicalPath: "/api/pharmacy/reservations", ifMatchVersion: null, body: canonicalBody, now,
