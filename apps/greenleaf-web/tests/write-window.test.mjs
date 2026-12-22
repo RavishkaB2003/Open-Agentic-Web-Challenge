@@ -75,3 +75,70 @@ test("Path B popup: BRIDGE_READY uses exact origin, drops network into unknown, 
   await new Promise((r) => setTimeout(r, 15));
   assert.equal(posted.some((p) => p.origin === "http://localhost:5173" && p.msg.type === "BRIDGE_COMPLETE" && p.msg.clientAttemptId === ATTEMPT_ID), true);
 });
+
+test("Path A valid flow, quote-fail settlement, double-submit mutex, pre-submit Cancel, and framed/no-opener bootReservePopup", async () => {
+  const { doc, root } = makeDom();
+  const topWin = { location: { origin: "http://[::1]:5175" }, addEventListener() {} };
+  topWin.top = topWin; topWin.self = topWin;
+  const failRes = await WriteWindow.start({ items: [{ rxcui: "861007", quantity: 30 }] }, {
+    callerOrigin: "http://localhost:5173", win: topWin, doc, root, apiBaseUrl: "http://localhost:4000",
+    fetch: async () => new Response("boom", { status: 500 }),
+  });
+  assert.equal(failRes.ok, false);
+  assert.equal("errorCode" in failRes && failRes.errorCode, "QUOTE_FAILED");
+
+  let submitCalls = 0; let releaseSubmit;
+  const dom2 = makeDom();
+  const startP = WriteWindow.start({ items: [{ rxcui: "861007", quantity: 30 }] }, {
+    callerOrigin: "http://localhost:5173", win: topWin, doc: dom2.doc, root: dom2.root, apiBaseUrl: "http://localhost:4000",
+    fetch: async (url, init) => {
+      if (String(url).endsWith("/quotes")) return new Response(JSON.stringify(QUOTE), { status: 200 });
+      submitCalls += 1;
+      const attemptKey = init.headers["idempotency-key"];
+      await new Promise((r) => { releaseSubmit = r; });
+      return new Response(JSON.stringify({ ...RECEIPT, clientAttemptId: attemptKey }), { status: 201 });
+    },
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  findAll(dom2.root, (n) => n.attrs?.["data-field"] === "pin")[0].value = "1234";
+  const form = findAll(dom2.root, (n) => n.tag === "form")[0];
+  form.listeners.submit[0]({ preventDefault() {} });
+  form.listeners.submit[0]({ preventDefault() {} }); // second concurrent submit must be blocked by mutex
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(submitCalls, 1);
+  releaseSubmit();
+  const okRes = await startP;
+  assert.equal(okRes.ok, true);
+
+  // Pre-submit Cancel sends BRIDGE_CANCELLED; framed bootReservePopup blocks immediately
+  const dom3 = makeDom();
+  const framed = { top: {}, self: {}, location: { origin: "http://[::1]:5175" }, addEventListener() {} };
+  bootReservePopup({ win: framed, doc: dom3.doc, root: dom3.root });
+  assert.ok(findAll(dom3.root, (n) => (n.textContent ?? "").includes("Blocked Framed Context")).length === 1);
+
+  const dom4 = makeDom(); const posted4 = []; const listeners4 = [];
+  const opener4 = { postMessage: (msg, origin) => posted4.push({ msg, origin }) };
+  const win4 = { location: { origin: "http://[::1]:5175" }, opener: opener4, closed: false, close() { this.closed = true; }, addEventListener: (_t, fn) => listeners4.push(fn) };
+  win4.top = win4; win4.self = win4;
+  bootReservePopup({ win: win4, doc: dom4.doc, root: dom4.root, apiBaseUrl: "http://localhost:4000", fetch: async () => new Response(JSON.stringify(QUOTE), { status: 200 }) });
+  listeners4[0]({ origin: "http://localhost:5173", source: opener4, data: { type: "BRIDGE_INIT", clientAttemptId: ATTEMPT_ID, items: [{ rxcui: "861007", quantity: 30 }] } });
+  await new Promise((r) => setTimeout(r, 15));
+  findAll(dom4.root, (n) => n.tag === "button" && n.textContent === "Cancel")[0].listeners.click[0]();
+  assert.equal(posted4.some((p) => p.msg.type === "BRIDGE_CANCELLED" && p.msg.clientAttemptId === ATTEMPT_ID && p.origin === "http://localhost:5173"), true);
+  assert.equal(win4.closed, true);
+
+  // Post-submit unknown -> Close emits UNKNOWN_OUTCOME (never BRIDGE_CANCELLED)
+  const dom5 = makeDom();
+  const unkP = WriteWindow.start({ items: [{ rxcui: "861007", quantity: 30 }] }, {
+    callerOrigin: "http://localhost:5173", win: topWin, doc: dom5.doc, root: dom5.root, apiBaseUrl: "http://localhost:4000",
+    fetch: async (url) => (String(url).endsWith("/quotes") ? new Response(JSON.stringify(QUOTE), { status: 200 }) : Promise.reject(new Error("DROP"))),
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  findAll(dom5.root, (n) => n.attrs?.["data-field"] === "pin")[0].value = "1234";
+  findAll(dom5.root, (n) => n.tag === "form")[0].listeners.submit[0]({ preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 15));
+  findAll(dom5.root, (n) => n.tag === "button" && n.textContent === "Close Window")[0].listeners.click[0]();
+  const unkRes = await unkP;
+  assert.equal(unkRes.ok, false);
+  assert.equal("errorCode" in unkRes && unkRes.errorCode, "UNKNOWN_OUTCOME");
+});

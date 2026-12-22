@@ -48,6 +48,7 @@ test("GreenLeaf site-actions read inventory and masked pickup board without PII 
 test("GreenLeaf bridge-actions restrict reserve_pickup_basket to exact CareBasket origin (never *)", async () => {
   assert.deepEqual(GREENLEAF_BRIDGE_ACTIONS.check_stock_and_price.callerOrigins, ["*"]);
   assert.deepEqual(GREENLEAF_BRIDGE_ACTIONS.reserve_pickup_basket.callerOrigins, ALLOWED_WRITE_CALLER_ORIGINS);
+  assert.equal(GREENLEAF_BRIDGE_ACTIONS.reserve_pickup_basket.confirmsInWindow, true);
   assert.equal(GREENLEAF_BRIDGE_ACTIONS.reserve_pickup_basket.callerOrigins.includes("*"), false);
   const res = await GREENLEAF_BRIDGE_ACTIONS.check_stock_and_price.run({ rxcuis: ["861007"] });
   assert.equal(res.ok, true);

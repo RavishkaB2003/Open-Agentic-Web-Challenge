@@ -70,3 +70,30 @@ test("pollHoldStatus handles 202 pending then 200 found and clears persisted att
   assert.equal("found" in done && done.found, true);
   assert.equal(client.getPersistedAttemptId(), null);
 });
+
+test("submitReservation handles mid-body json drop, 500/202, 409 IDEMPOTENCY_IN_FLIGHT, and 200 found:false", async () => {
+  const storage = makeStorage();
+  const broken201 = { status: 201, async json() { throw new Error("TRUNCATED_BODY"); } };
+  const c1 = new WriteWindowClient({ apiBaseUrl: "http://localhost:4000", storage, fetch: async () => broken201 });
+  const r1 = await c1.submitReservation({ clientAttemptId: ATTEMPT_ID, quote: QUOTE, pin: "1234" });
+  assert.equal(r1.outcome, "unknown");
+  assert.equal(r1.reason, "RESPONSE_READ_FAILED");
+  assert.equal(c1.getPersistedAttemptId(), ATTEMPT_ID);
+
+  const c2 = new WriteWindowClient({
+    apiBaseUrl: "http://localhost:4000", storage,
+    fetch: async () => new Response(JSON.stringify({ error: { code: "IDEMPOTENCY_IN_FLIGHT", message: "In flight" } }), { status: 409 }),
+  });
+  const r2 = await c2.submitReservation({ clientAttemptId: ATTEMPT_ID, quote: QUOTE, pin: "1234" });
+  assert.equal(r2.outcome, "unknown");
+  assert.equal(r2.reason, "IDEMPOTENCY_IN_FLIGHT");
+  assert.equal(c2.getPersistedAttemptId(), ATTEMPT_ID);
+
+  const c3 = new WriteWindowClient({ apiBaseUrl: "http://localhost:4000", storage, fetch: async () => new Response("err", { status: 503 }) });
+  assert.equal((await c3.submitReservation({ clientAttemptId: ATTEMPT_ID, quote: QUOTE, pin: "1234" })).outcome, "unknown");
+
+  const c4 = new WriteWindowClient({ apiBaseUrl: "http://localhost:4000", storage, fetch: async () => new Response(JSON.stringify({ found: false }), { status: 200 }) });
+  const nf = await c4.pollHoldStatus(ATTEMPT_ID);
+  assert.equal("found" in nf && nf.found, false);
+  assert.equal(c4.getPersistedAttemptId(), null);
+});
