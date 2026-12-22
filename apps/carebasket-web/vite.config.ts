@@ -1,9 +1,8 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { createAgenticViteConfig } from "../../scripts/vite-agentic-plugin.mjs";
 
-export default defineConfig({
-  plugins: [react()],
-  optimizeDeps: { exclude: ["@carebasket/ui-kit"] },
-  build: { outDir: "dist", emptyOutDir: true },
-  server: { host: "localhost", port: 5173, strictPort: true },
-});
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+export default defineConfig(createAgenticViteConfig({ rootDir, host: "localhost", port: 5173, reactPlugin: react() }));
