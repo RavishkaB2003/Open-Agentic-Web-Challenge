@@ -64,19 +64,25 @@ export function buildAndCheckAllNetworks(rootDir = process.cwd(), checkOnly = fa
       fs.mkdirSync(wkDir, { recursive: true });
       fs.writeFileSync(path.join(wkDir, "nsdeploy.json"), JSON.stringify({ schemaVersion: 1, profile: "worldwide-agentic-web-mvp-0.3", network: spec.network, manifest: "/agent-manifest.json" }, null, 2));
     }
+    if (!checkOnly && !fs.existsSync(distDir)) throw new Error(`${spec.app}: dist/ missing; run npm run build before build:networks`);
     if (fs.existsSync(distDir)) {
       const bridgeFile = path.join(distDir, "bridge", "bridge-actions.js");
-      if (spec.hasBridge && fs.existsSync(bridgeFile)) {
-        const gz = gzipSync(fs.readFileSync(bridgeFile)).byteLength;
-        if (gz > 15_360) throw new Error(`${spec.app}: bridge-actions.js gzip ${gz} > 15360 bytes`);
+      if (spec.hasBridge) {
+        if (!checkOnly && !fs.existsSync(bridgeFile)) throw new Error(`${spec.app}: missing dist/bridge/bridge-actions.js`);
+        if (fs.existsSync(bridgeFile)) {
+          const gz = gzipSync(fs.readFileSync(bridgeFile)).byteLength;
+          if (gz > 15_360) throw new Error(`${spec.app}: bridge-actions.js gzip ${gz} > 15360 bytes`);
+        }
       }
       const assetsDir = path.join(distDir, "assets");
-      if (fs.existsSync(assetsDir)) {
-        const mainJs = fs.readdirSync(assetsDir).find((f) => f.startsWith("main-") && f.endsWith(".js"));
-        if (mainJs) {
-          const gz = gzipSync(fs.readFileSync(path.join(assetsDir, mainJs))).byteLength;
-          if (gz > 225_280) throw new Error(`${spec.app}: main bundle gzip ${gz} > 225280 bytes`);
-        }
+      const assetFiles = fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir) : [];
+      const mainJs = assetFiles.find((f) => f.startsWith("main-") && f.endsWith(".js"));
+      const mainCss = assetFiles.find((f) => f.startsWith("main-") && f.endsWith(".css"));
+      if (!checkOnly && !mainJs) throw new Error(`${spec.app}: missing dist/assets/main-*.js`);
+      if (mainJs) {
+        const jsGz = gzipSync(fs.readFileSync(path.join(assetsDir, mainJs))).byteLength;
+        const cssGz = mainCss ? gzipSync(fs.readFileSync(path.join(assetsDir, mainCss))).byteLength : 0;
+        if (jsGz + cssGz > 225_280) throw new Error(`${spec.app}: main JS+CSS gzip ${jsGz + cssGz} > 225280 bytes`);
       }
     }
     results.push({ app: spec.app, network: spec.network, agents: agents.length });

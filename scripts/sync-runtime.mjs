@@ -40,6 +40,7 @@ function loadRuntimePayload() {
   const extDir = process.env.AGENTIFY_RUNTIME_DIR?.trim();
   const expectedSha = process.env.AGENTIFY_RUNTIME_SHA256?.trim();
   if (!extDir) return Object.fromEntries(Object.entries(DEFAULT_RUNTIME_FILES).map(([k, v]) => [k, Buffer.from(v, "utf8")]));
+  if (!expectedSha) throw new Error("AGENTIFY_RUNTIME_SHA256 is required when AGENTIFY_RUNTIME_DIR is set");
   const out = {};
   const combined = createHash("sha256");
   for (const rel of Object.keys(DEFAULT_RUNTIME_FILES)) {
@@ -49,9 +50,11 @@ function loadRuntimePayload() {
     combined.update(`${rel}:${sha256(data)}\n`);
   }
   const actual = combined.digest("hex");
-  if (expectedSha && actual !== expectedSha) throw new Error(`AGENTIFY_RUNTIME_SHA256 mismatch: expected ${expectedSha}, got ${actual}`);
+  if (actual !== expectedSha) throw new Error(`AGENTIFY_RUNTIME_SHA256 mismatch: expected ${expectedSha}, got ${actual}`);
   return out;
 }
+
+const BRIDGE_APPS = new Set(["civicrx-web", "greenleaf-web"]);
 
 export function syncAllRuntimes(rootDir = process.cwd()) {
   const payload = loadRuntimePayload();
@@ -67,6 +70,10 @@ export function syncAllRuntimes(rootDir = process.cwd()) {
     for (const target of targets) {
       for (const [rel, buf] of Object.entries(payload)) {
         const dest = path.join(target, rel);
+        if (rel === "bridge/action-bridge.html" && !BRIDGE_APPS.has(app)) {
+          if (fs.existsSync(dest)) fs.rmSync(dest, { force: true });
+          continue;
+        }
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest, buf);
       }

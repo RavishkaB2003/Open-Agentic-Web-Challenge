@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 export const WORKSPACE_EXCLUDES = [
@@ -6,8 +7,9 @@ export const WORKSPACE_EXCLUDES = [
 export const UNHASHED_ENTRIES = new Set(["site", "site-actions", "bridge/bridge-actions", "bridge/write-window"]);
 export const computeEntryFileName = (chunkInfo) => (UNHASHED_ENTRIES.has(chunkInfo.name) ? "[name].js" : "assets/[name]-[hash].js");
 
-export function createDevEntryRewritePlugin(entryMap) {
+export function createDevEntryRewritePlugin(entryMap, cacheDir = null) {
   const rewrites = new Map(Object.entries(entryMap));
+  const resolvedCache = cacheDir ? path.resolve(cacheDir) : null;
   return {
     name: "carebasket-dev-entry-rewrite",
     configureServer(server) {
@@ -26,6 +28,15 @@ export function createDevEntryRewritePlugin(entryMap) {
           res.setHeader("Access-Control-Allow-Origin", "*");
           res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
         }
+        if (resolvedCache && (cleanPath.startsWith("/runtime/") || cleanPath === "/bridge/action-bridge.html")) {
+          const candidate = path.resolve(resolvedCache, cleanPath.slice(1));
+          const inside = candidate.startsWith(resolvedCache + path.sep);
+          if (inside && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+            res.setHeader("Content-Type", candidate.endsWith(".html") ? "text/html; charset=utf-8" : "application/javascript; charset=utf-8");
+            res.end(fs.readFileSync(candidate));
+            return;
+          }
+        }
         const target = rewrites.get(cleanPath);
         if (target) req.url = target;
         next();
@@ -41,8 +52,9 @@ export function createAgenticViteConfig({ rootDir, host, port, reactPlugin, extr
     input[entryName] = path.resolve(rootDir, relSrc);
     devMap[`/${entryName}.js`] = `/${relSrc.replace(/^\/+/, "")}`;
   }
+  const cacheDir = path.resolve(rootDir, "..", "..", ".agentic-dev-cache", path.basename(rootDir));
   return {
-    plugins: [reactPlugin, createDevEntryRewritePlugin(devMap)],
+    plugins: [reactPlugin, createDevEntryRewritePlugin(devMap, cacheDir)],
     optimizeDeps: { exclude: [...WORKSPACE_EXCLUDES] },
     build: { outDir: "dist", emptyOutDir: true, rollupOptions: { preserveEntrySignatures: "strict", input, output: { entryFileNames: computeEntryFileName } } },
     server: { host, port, strictPort: true },
