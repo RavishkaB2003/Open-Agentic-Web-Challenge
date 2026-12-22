@@ -44,8 +44,14 @@ export function bootReservePopup(opts: { win?: TopLevelWindowLike; doc?: DomDocu
     return () => undefined;
   }
   let initialized = false;
+  const bootClient = new WriteWindowClient({ apiBaseUrl: opts.apiBaseUrl ?? win.location.origin, fetch: opts.fetch });
+  const persistedAttempt = bootClient.getPersistedAttemptId();
+  if (persistedAttempt && !win.opener) {
+    new WriteWindowController({ client: bootClient, clientAttemptId: persistedAttempt, viewFactory: (cb) => new WriteWindowView(doc, root, cb), onClose: () => win.close?.(), onFinish: () => undefined }).resumeUnknownOutcome();
+    return () => undefined;
+  }
   const onMsg = (ev: { origin: string; source?: unknown; data: unknown }) => {
-    if (initialized || ev.source !== win.opener || !isAllowedCallerOrigin(ev.origin, allowlist)) return;
+    if (initialized || !win.opener || ev.source !== win.opener || !isAllowedCallerOrigin(ev.origin, allowlist)) return;
     const d = ev.data && typeof ev.data === "object" ? (ev.data as Record<string, unknown>) : null;
     if (!d || d.type !== "BRIDGE_INIT") return;
     const attempt = UuidV4Schema.safeParse(d.clientAttemptId);

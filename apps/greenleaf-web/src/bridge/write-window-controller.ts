@@ -14,7 +14,7 @@ export interface TopLevelWindowLike {
 export type WriteWindowSessionOutcome =
   | { ok: true; clientAttemptId: string; receipt: ReservationReceiptDto }
   | { ok: false; cancelled: true; clientAttemptId: string }
-  | { ok: false; errorCode: "ORIGIN_DENIED" | "INVALID_ARGS" | "UNKNOWN_OUTCOME"; message: string; clientAttemptId?: string };
+  | { ok: false; errorCode: "ORIGIN_DENIED" | "INVALID_ARGS" | "UNKNOWN_OUTCOME" | "QUOTE_FAILED"; message: string; clientAttemptId?: string };
 
 export function assertTopLevelContext(win: Pick<TopLevelWindowLike, "top" | "self">): boolean { return win.top === win && win.self === win; }
 export function isAllowedCallerOrigin(origin: string, allowlist: ReadonlyArray<string> = ALLOWED_WRITE_CALLER_ORIGINS): boolean {
@@ -49,7 +49,15 @@ export class WriteWindowController {
   async loadQuote(items: ReadonlyArray<{ rxcui: string; quantity: 30 | 60 | 90 }>): Promise<void> {
     this.view.renderLoading();
     try { this.quote = await this.client.fetchQuote(items); this.view.renderQuoteForm(this.quote); }
-    catch (err) { this.view.renderError("Unable to Load Quote", err instanceof Error ? err.message : "Quote failed."); }
+    catch (err) {
+      const message = err instanceof Error ? err.message : "Quote failed.";
+      this.view.renderError("Unable to Load Quote", message);
+      if (!this.finished) { this.finished = true; this.onFinish({ ok: false, errorCode: "QUOTE_FAILED", clientAttemptId: this.clientAttemptId, message }); }
+    }
+  }
+  resumeUnknownOutcome(): void {
+    this.postSubmitAttempted = true;
+    this.view.renderUnknownOutcome(this.clientAttemptId, "Previous hold attempt needs verification. Check whether your hold completed.");
   }
   async handleConfirm(pin: string, initials: string | null): Promise<void> {
     if (this.submitting || this.finished || !this.quote) return;
@@ -57,8 +65,13 @@ export class WriteWindowController {
     if (initials !== null && !/^[A-Z]{2,3}$/.test(initials)) { this.view.renderQuoteForm(this.quote, { error: "Counter initials must be 2-3 uppercase letters." }); return; }
     this.submitting = true; this.postSubmitAttempted = true;
     this.view.renderQuoteForm(this.quote, { submitting: true });
-    const result = await this.client.submitReservation({ clientAttemptId: this.clientAttemptId, quote: this.quote, pin, counterInitials: initials });
-    this.submitting = false;
+    let result: Awaited<ReturnType<WriteWindowClient["submitReservation"]>>;
+    try {
+      result = await this.client.submitReservation({ clientAttemptId: this.clientAttemptId, quote: this.quote, pin, counterInitials: initials });
+    } catch {
+      this.view.renderUnknownOutcome(this.clientAttemptId, "Unexpected error after submit. Do not re-submit — check whether your hold completed.");
+      return;
+    } finally { this.submitting = false; }
     if (result.outcome === "confirmed") {
       this.finished = true; this.view.renderReceipt(result.receipt);
       this.onFinish({ ok: true, clientAttemptId: this.clientAttemptId, receipt: result.receipt });

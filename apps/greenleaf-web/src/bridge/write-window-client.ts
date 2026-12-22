@@ -68,14 +68,18 @@ export class WriteWindowClient {
       });
     } catch { return { outcome: "unknown", clientAttemptId: attemptId, reason: "NETWORK_DROPPED" }; }
     if (res.status === 200 || res.status === 201) {
-      const receipt = ReservationReceiptDtoSchema.parse(await res.json());
-      if (receipt.clientAttemptId !== attemptId) return { outcome: "unknown", clientAttemptId: attemptId, reason: "RECEIPT_ATTEMPT_MISMATCH" };
+      let body: unknown;
+      try { body = await res.json(); } catch { return { outcome: "unknown", clientAttemptId: attemptId, reason: "RESPONSE_READ_FAILED" }; }
+      const parsed = ReservationReceiptDtoSchema.safeParse(body);
+      if (!parsed.success) return { outcome: "unknown", clientAttemptId: attemptId, reason: "INVALID_RECEIPT_BODY" };
+      if (parsed.data.clientAttemptId !== attemptId) return { outcome: "unknown", clientAttemptId: attemptId, reason: "RECEIPT_ATTEMPT_MISMATCH" };
       this.clearPersistedAttemptId();
-      return { outcome: "confirmed", receipt };
+      return { outcome: "confirmed", receipt: parsed.data };
     }
     if (res.status >= 500 || res.status === 202) return { outcome: "unknown", clientAttemptId: attemptId, reason: `HTTP_${res.status}` };
     const errBody = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-    if (errBody?.error?.code !== "IDEMPOTENCY_IN_FLIGHT") this.clearPersistedAttemptId();
+    if (errBody?.error?.code === "IDEMPOTENCY_IN_FLIGHT") return { outcome: "unknown", clientAttemptId: attemptId, reason: "IDEMPOTENCY_IN_FLIGHT" };
+    this.clearPersistedAttemptId();
     return { outcome: "rejected", status: res.status, code: errBody?.error?.code ?? `HTTP_${res.status}`, message: errBody?.error?.message ?? "Hold request rejected." };
   }
 

@@ -25,6 +25,7 @@ export const GREENLEAF_BRIDGE_ACTIONS = {
   reserve_pickup_basket: {
     name: "reserve_pickup_basket",
     effect: "irreversible" as const,
+    confirmsInWindow: true as const,
     callerOrigins: ALLOWED_WRITE_CALLER_ORIGINS,
     windowPath: "/bridge/reserve-popup.html",
     async start(args: unknown, context: { callerOrigin: string; apiBaseUrl?: string }) {
