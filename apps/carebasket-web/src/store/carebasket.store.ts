@@ -16,5 +16,14 @@ export function createCareBasketStore() {
   }));
 }
 
+export function selectCareBasketSlyData(s: Pick<CareBasketState, "slyVault" | "basketItems">) {
+  return {
+    householdIncomeUsd: s.slyVault.householdIncomeUsd ?? undefined,
+    allergies: s.slyVault.allergies,
+    redactedPiiSpans: [] as ReadonlyArray<string>,
+    activeCatalogRxcuis: s.basketItems.map((i) => i.rxcui),
+  };
+}
+
 export const careBasketStore = createCareBasketStore();
 StoreBridgeRegistry.register("carebasket", careBasketStore);

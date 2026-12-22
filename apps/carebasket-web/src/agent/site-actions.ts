@@ -42,7 +42,10 @@ const ACTIONS: ReadonlyArray<ActionDefinition<CareBasketState>> = [
         beforeSnapshot: state.basketItems.map((i) => i.rxcui), afterSnapshot: parsed.data.rxcuis,
       });
       if (!decision.ok) return { ok: false, errorCode: "VISITOR_DECLINED_CHANGE", message: decision.message };
-      state.setBasketItems(parsed.data.rxcuis.map((rxcui) => ({ rxcui, quantity: 30 })));
+      if (careBasketStore.getState().basketVersion !== parsed.data.expectedBasketVersion) {
+        return { ok: false, errorCode: "STALE_BASKET_VERSION", message: "Basket version changed while awaiting approval; refresh workspace state" };
+      }
+      careBasketStore.getState().setBasketItems(parsed.data.rxcuis.map((rxcui) => ({ rxcui, quantity: 30 })));
       return { ok: true, data: { basketVersion: careBasketStore.getState().basketVersion, rxcuis: parsed.data.rxcuis } };
     },
   },
@@ -59,7 +62,10 @@ const ACTIONS: ReadonlyArray<ActionDefinition<CareBasketState>> = [
         beforeSnapshot: state.comparisonResults, afterSnapshot: parsed.data,
       });
       if (!decision.ok) return { ok: false, errorCode: "VISITOR_DECLINED_CHANGE", message: decision.message };
-      state.setComparisonResults({ switches: parsed.data.switches, matchedProgramIds: parsed.data.matchedProgramIds, quotedTotalCents: 0, updatedAtIso: new Date().toISOString() });
+      if (careBasketStore.getState().basketVersion !== parsed.data.expectedBasketVersion) {
+        return { ok: false, errorCode: "STALE_BASKET_VERSION", message: "Basket version changed while awaiting approval; refresh workspace state" };
+      }
+      careBasketStore.getState().setComparisonResults({ switches: parsed.data.switches, matchedProgramIds: parsed.data.matchedProgramIds, quotedTotalCents: 0, updatedAtIso: new Date().toISOString() });
       return { ok: true, data: { basketVersion: careBasketStore.getState().basketVersion } };
     },
   },

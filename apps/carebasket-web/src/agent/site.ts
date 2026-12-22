@@ -1,5 +1,11 @@
-import { EngineBootAdapter, type CognizantEngineHandle, type CognizantRuntimeModule } from "@carebasket/runtime-bridge";
-import "../store/carebasket.store.ts";
+import {
+  EngineBootAdapter,
+  TransportEgressInterceptor,
+  type CognizantEngineHandle,
+  type CognizantRuntimeModule,
+  type UiConsentPromptFn,
+} from "@carebasket/runtime-bridge";
+import { careBasketStore, selectCareBasketSlyData } from "../store/carebasket.store.ts";
 
 export const AssistantMount = {
   GREETING: "Hi! I am CareBasket Concierge. Ask me to find AB-rated generics, subsidies, or GreenLeaf cost-plus quotes.",
@@ -23,11 +29,15 @@ export const AssistantMount = {
   },
 } as const;
 
-export async function bootCareBasketSite(opts: { originUrl?: string; runtimeLoader?: (u: string) => Promise<CognizantRuntimeModule> } = {}): Promise<CognizantEngineHandle | null> {
+export async function bootCareBasketSite(opts: {
+  originUrl?: string;
+  runtimeLoader?: (u: string) => Promise<CognizantRuntimeModule>;
+  onConsentPrompt?: UiConsentPromptFn;
+  peerGetTimeoutMs?: number;
+} = {}): Promise<CognizantEngineHandle | null> {
   if (typeof window === "undefined" && !opts.runtimeLoader) return null;
   const originUrl = opts.originUrl ?? (typeof window !== "undefined" ? window.location.origin : "http://localhost:5173");
-  const adapter = new EngineBootAdapter();
-  return adapter.boot({
+  const engine = await new EngineBootAdapter().boot({
     originUrl,
     frontAgentName: "carebasket_concierge",
     mountSelector: "#agent-app",
@@ -35,4 +45,25 @@ export async function bootCareBasketSite(opts: { originUrl?: string; runtimeLoad
     sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", originUrl).href,
     runtimeLoader: opts.runtimeLoader,
   });
+  const rawOrigFetch = globalThis.fetch;
+  let installedFetch: typeof globalThis.fetch | null = null;
+  const interceptor = new TransportEgressInterceptor({
+    selfOrigin: originUrl,
+    getSlyData: () => selectCareBasketSlyData(careBasketStore.getState()),
+    host: {
+      get fetch() { return installedFetch ?? rawOrigFetch.bind(globalThis); },
+      setFetch(fn) { installedFetch = fn; globalThis.fetch = fn; },
+    },
+  });
+  const unwrapConsent = interceptor.wrapEngineRequestConsent(engine, opts.onConsentPrompt ?? (() => Promise.resolve(false)));
+  const uninstallTransport = interceptor.installScopedTransportHooks(opts.peerGetTimeoutMs ?? 6000);
+  const origDestroy = engine.destroy?.bind(engine);
+  engine.destroy = () => {
+    uninstallTransport();
+    if (globalThis.fetch === installedFetch) globalThis.fetch = rawOrigFetch;
+    installedFetch = null;
+    unwrapConsent();
+    origDestroy?.();
+  };
+  return engine;
 }
