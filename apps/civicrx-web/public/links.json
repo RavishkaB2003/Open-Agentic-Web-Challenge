@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "peers": [
+    { "id": "civicrx_self_mcp", "origin": "http://127.0.0.1:5174", "endpoint": "/mcp", "protocol": "mcp-2025-03-26", "effect": "read" }
+  ]
+}

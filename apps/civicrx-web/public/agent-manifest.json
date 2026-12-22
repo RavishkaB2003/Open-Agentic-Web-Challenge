@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.3",
+  "profile": "worldwide-agentic-web-mvp-0.3",
+  "name": "civicrx_commons",
+  "display_name": "CivicRx Commons — Public Generic & Subsidy Guide",
+  "network": "/civicrx_commons.network.json",
+  "site_script": "/site.js",
+  "site_actions": "/site-actions.js",
+  "bridge_actions": "/bridge/bridge-actions.js",
+  "mock": false,
+  "publisher_funded": true,
+  "llm_router": {
+    "mode": "byok_router",
+    "base_url": "/api/llm/v1",
+    "default_model": "alibaba/qwen3.8-flash"
+  },
+  "allow_sly_data": [],
+  "allowed_peers": ["http://127.0.0.1:5174"],
+  "mcp_tools": [
+    "civicrx_lookup_equivalence",
+    "civicrx_nadac_quote",
+    "civicrx_match_subsidies"
+  ],
+  "actions": {
+    "agentTools": ["get_civicrx_page_facts"]
+  },
+  "sample_queries": [
+    "Look up AB-rated generics and NADAC price for RxCUI 861007",
+    "Match Medicare LIS and PAP subsidies for FPL_UNDER_135 and MEDICARE_PART_D",
+    "Summarize current CivicRx catalog view facts"
+  ]
+}
