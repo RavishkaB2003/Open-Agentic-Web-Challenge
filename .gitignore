@@ -4,6 +4,7 @@ node_modules/
 .pnp.js
 .cache/
 .turbo/
+.agentic-dev-cache/
 
 # Test and build outputs
 coverage/

@@ -7,16 +7,19 @@
     "./screens": "./src/screens.ts"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 5175",
+    "dev": "vite --host [::1] --port 5175",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@carebasket/contracts": "*",
+    "@carebasket/runtime-bridge": "*",
     "@carebasket/ui-kit": "*",
     "lucide-react": "^0.469.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
