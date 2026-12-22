@@ -35,10 +35,17 @@ function assertHeaderSet(label, blocks, keys) {
     for (const [k, v] of Object.entries(hdrs)) {
       check(!v.includes("http://[::1]:*"), `invalid CSP3 literal http://[::1]:* in ${src}`);
       if (src === "/*" || src === "/(.*)") {
-        check(k !== "x-frame-options" && !v.includes("frame-ancestors"), `wildcard ${src} must not set frame-ancestors/XFO`);
+        const forbidden = ["x-frame-options", "cross-origin-opener-policy", "cross-origin-resource-policy", "content-security-policy"];
+        check(!forbidden.includes(k) && !v.includes("frame-ancestors"), `wildcard ${src} must not set COOP/CORP/CSP/XFO`);
       }
     }
   }
+  const wildcard = blocks.get(keys.wildcard) ?? {};
+  check(wildcard["strict-transport-security"] === "max-age=31536000; includeSubDomains", "wildcard HSTS (SEC-011) required");
+  check(wildcard["x-content-type-options"] === "nosniff", "wildcard X-Content-Type-Options (SEC-011) required");
+  check(wildcard["referrer-policy"] === "no-referrer", "wildcard Referrer-Policy (SEC-011) required");
+  check(wildcard["permissions-policy"] === "camera=(), microphone=(), geolocation=(), payment=()", "wildcard Permissions-Policy (SEC-011) required");
+
   const main = blocks.get(keys.main) ?? {};
   check(main["cross-origin-opener-policy"] === "same-origin-allow-popups", "main COOP must be same-origin-allow-popups");
   check(main["cross-origin-resource-policy"] === "same-origin", "main CORP must be same-origin");
@@ -67,11 +74,11 @@ export function verifyAppHeaders(appDir, appName) {
   const cfText = fs.readFileSync(path.join(appDir, "public", "_headers"), "utf8");
   const errors = [
     ...assertHeaderSet(`${appName}/vercel.json`, vercelHeaderMap(vercelJson), {
-      main: "/", bridge: "/bridge/:path*",
+      wildcard: "/(.*)", main: "/", bridge: "/bridge/:path*",
       publicArtifacts: ["/agent-manifest.json", "/links.json", "/agent-mcp.json", "/.well-known/:path*", "/:network.network.json"],
     }),
     ...assertHeaderSet(`${appName}/_headers`, parseCloudflareHeaders(cfText), {
-      main: "/", bridge: "/bridge/*",
+      wildcard: "/*", main: "/", bridge: "/bridge/*",
       publicArtifacts: ["/agent-manifest.json", "/links.json", "/agent-mcp.json", "/.well-known/*", "/*.network.json"],
     }),
   ];

@@ -19,6 +19,7 @@ test("verify-headers parses Cloudflare _headers and rejects wildcard frame-ances
     const errs = verifyAppHeaders(tmp, "test-app");
     assert.ok(errs.some((e) => e.includes("http://[::1]:*")));
     assert.ok(errs.some((e) => e.includes("wildcard")));
+    assert.ok(errs.some((e) => e.includes("SEC-011")));
     assert.ok(errs.some((e) => e.includes("non-SPA 404")));
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
