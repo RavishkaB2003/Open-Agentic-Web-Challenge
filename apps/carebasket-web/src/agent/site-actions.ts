@@ -35,7 +35,7 @@ const ACTIONS: ReadonlyArray<ActionDefinition<CareBasketState>> = [
       const parsed = UpsertMedicationBasketInputSchema.safeParse(input);
       if (!parsed.success) return { ok: false, errorCode: "VALIDATION_ERROR", message: "Invalid basket input" };
       if (parsed.data.expectedBasketVersion !== state.basketVersion) return { ok: false, errorCode: "STALE_BASKET_VERSION", message: "Basket version changed; refresh workspace state" };
-      if (!parsed.data.rxcuis.every((r) => CATALOG_SET.has(r))) return { ok: false, errorCode: "VALIDATION_ERROR", message: "Unknown RxCUI outside seeded catalog" };
+      if (!parsed.data.rxcuis.every((r) => CATALOG_SET.has(r))) return { ok: false, errorCode: "VALIDATION_ERROR", message: "Unknown medication identifier outside catalog" };
       const decision = await careBasketDiffGate.requestApproval({
         diffId: globalThis.crypto.randomUUID(), actionName: "upsert_medication_basket",
         summary: `Update basket to ${parsed.data.rxcuis.length} medication(s)`,
