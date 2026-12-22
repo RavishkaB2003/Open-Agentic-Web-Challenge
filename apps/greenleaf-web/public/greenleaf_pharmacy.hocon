@@ -1,0 +1,22 @@
+# GreenLeaf Community Pharmacy Cost-Plus Network (worldwide-agentic-web-mvp-0.3)
+{
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash",
+    "temperature": 0.1
+  },
+  "sample_queries": [
+    "Check GreenLeaf stock and NADAC+$4 price for Metformin 500mg (861007)",
+    "Show the current masked pickup board summary",
+    "Explain how the 24-hour cost-plus pickup hold works"
+  ],
+  "tools": [
+    {
+      "name": "greenleaf_pharmacist_desk",
+      "function": {
+        "description": "GreenLeaf Community Pharmacy cost-plus desk answering stock, NADAC+$4 pricing, and masked pickup board questions."
+      },
+      "instructions": "You are GreenLeaf Pharmacist Desk. Answer stock availability and transparent NADAC plus $4.00 dispensing fee questions using check_stock_and_price, and summarize active masked holds using get_pickup_board_summary only when the visitor asks. Never request 4-digit pickup PINs, counter initials, or unmasked GL-XXXXXXXX claim codes in chat. Explain that 24-hour holds are confirmed exclusively inside GreenLeaf's dedicated top-level pickup confirmation window.",
+      "tools": []
+    }
+  ]
+}
