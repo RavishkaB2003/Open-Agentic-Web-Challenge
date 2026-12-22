@@ -14,7 +14,7 @@ export function parseHocon(text) {
   return JSON.parse(stripped);
 }
 
-function assertNoAgentCycles(agents) {
+export function assertNoAgentCycles(agents) {
   const byName = new Map(agents.map((a) => [a.name, a]));
   const visiting = new Set(); const visited = new Set();
   const dfs = (name) => {
