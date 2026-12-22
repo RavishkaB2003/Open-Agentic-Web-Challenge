@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "peers": [
+    { "id": "civicrx_commons", "origin": "http://127.0.0.1:5174", "manifest": "/agent-manifest.json", "effect": "read" },
+    { "id": "greenleaf_pharmacy", "origin": "http://[::1]:5175", "manifest": "/agent-manifest.json", "effect": "read_write" },
+    { "id": "rxguard_commons", "origin": "https://ihnpop.github.io", "manifest": "/rxguard-commons/agent-manifest.json", "effect": "read" }
+  ]
+}

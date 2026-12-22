@@ -1,0 +1,31 @@
+{
+  "schema_version": "0.3",
+  "profile": "worldwide-agentic-web-mvp-0.3",
+  "name": "carebasket_desk",
+  "display_name": "CareBasket Private Savings Desk",
+  "network": "/carebasket_desk.network.json",
+  "site_script": "/site.js",
+  "site_actions": "/site-actions.js",
+  "mock": false,
+  "publisher_funded": true,
+  "llm_router": {
+    "mode": "byok_router",
+    "base_url": "/api/llm/v1",
+    "default_model": "alibaba/qwen3.8-flash"
+  },
+  "allow_sly_data": [],
+  "linking": { "imports": [] },
+  "actions": {
+    "agentTools": [
+      "get_workspace_state",
+      "upsert_medication_basket",
+      "apply_savings_plan",
+      "compile_doctor_subsidy_packet"
+    ]
+  },
+  "sample_queries": [
+    "Find lower-cost AB-rated generics and subsidies for my Diabetes Care Pack",
+    "Check GreenLeaf cost-plus stock for Metformin and Atorvastatin",
+    "Prepare a printable Doctor Action Packet with my savings plan"
+  ]
+}
