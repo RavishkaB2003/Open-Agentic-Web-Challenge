@@ -1,0 +1,24 @@
+# CivicRx Commons Public Generic & Subsidy Network (worldwide-agentic-web-mvp-0.3)
+{
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash",
+    "temperature": 0.1
+  },
+  "sample_queries": [
+    "Look up AB-rated generics and NADAC price for RxCUI 861007",
+    "Match Medicare LIS and PAP subsidies for FPL_UNDER_135 and MEDICARE_PART_D",
+    "Summarize current CivicRx catalog view facts"
+  ],
+  "tools": [
+    {
+      "name": "civicrx_advisor",
+      "function": {
+        "description": "Public civic formulary advisor querying same-origin /mcp for AB-rated generics, NADAC prices, and coarse FPL subsidy programs."
+      },
+      "instructions": "You are CivicRx Advisor. Use same-origin MCP tools (civicrx_lookup_equivalence, civicrx_nadac_quote, civicrx_match_subsidies) via http://127.0.0.1:5174/mcp for live equivalence, NADAC benchmarks, and coarse FPL bracket subsidy matching. Never request raw household income or PII. Use get_civicrx_page_facts only to inspect the visitor's currently displayed catalog table and sourceMode.",
+      "tools": [
+        "http://127.0.0.1:5174/mcp"
+      ]
+    }
+  ]
+}
