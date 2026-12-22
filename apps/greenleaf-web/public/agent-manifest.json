@@ -1,0 +1,31 @@
+{
+  "schema_version": "0.3",
+  "profile": "worldwide-agentic-web-mvp-0.3",
+  "name": "greenleaf_pharmacy",
+  "display_name": "GreenLeaf Community Pharmacy — Cost-Plus Fulfillment",
+  "network": "/greenleaf_pharmacy.network.json",
+  "site_script": "/site.js",
+  "site_actions": "/site-actions.js",
+  "bridge_actions": "/bridge/bridge-actions.js",
+  "mock": false,
+  "publisher_funded": true,
+  "llm_router": {
+    "mode": "byok_router",
+    "base_url": "/api/llm/v1",
+    "default_model": "alibaba/qwen3.8-flash"
+  },
+  "allow_sly_data": [],
+  "actions": {
+    "agentTools": [
+      "check_stock_and_price",
+      "get_pickup_board_summary",
+      "reserve_pickup_basket"
+    ],
+    "bridgeOnlyTools": ["reserve_pickup_basket"]
+  },
+  "sample_queries": [
+    "Check GreenLeaf stock and NADAC+$4 price for Metformin 500mg (861007)",
+    "Show the current masked pickup board summary",
+    "Explain how the 24-hour cost-plus pickup hold works"
+  ]
+}
