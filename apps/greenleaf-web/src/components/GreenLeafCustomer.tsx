@@ -11,7 +11,8 @@ export function GreenLeafCustomer(props: {
   const status = props.status ?? "default";
   const shelf = props.items ?? GREENLEAF_SHELF;
   const [modal, setModal] = useState<GreenLeafModal>(props.initialModal ?? "none");
-  const [selectedItem, setSelectedItem] = useState<ShelfItem | undefined>(shelf[0]);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const selectedItem = shelf.find((s) => s.id === selectedItemId) ?? shelf[0];
   const activeModal = status === "error" && modal === "confirm" ? "stock-updated" : modal;
 
   return (
@@ -38,7 +39,7 @@ export function GreenLeafCustomer(props: {
                   </div>
                   <div className="cb-inline">
                     <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{formatUsd(s.totalCents)}</strong>
-                    <button type="button" className="cb-btn cb-btn-primary" disabled={status === "offline"} onClick={() => { setSelectedItem(s); setModal("confirm"); }}>Reserve Pickup</button>
+                    <button type="button" className="cb-btn cb-btn-primary" disabled={status === "offline"} onClick={() => { setSelectedItemId(s.id); setModal("confirm"); }}>Reserve Pickup</button>
                   </div>
                 </div>
               ))}
@@ -51,7 +52,7 @@ export function GreenLeafCustomer(props: {
           </aside>
         </div>
       </main>
-      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} selectedItem={selectedItem ?? shelf[0]} attemptId={props.attemptId} initialClaimCode={props.initialClaimCode} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
+      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} selectedItem={selectedItem} attemptId={props.attemptId} initialClaimCode={props.initialClaimCode} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
     </div>
   );
 }

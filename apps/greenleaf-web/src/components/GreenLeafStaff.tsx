@@ -12,11 +12,12 @@ export function GreenLeafStaff(props: {
   const baseTickets = props.initialTickets ?? INITIAL_STAFF_TICKETS;
   const [tickets, setTickets] = useState<StaffTicket[]>([...baseTickets]);
   const [boardNotice, setBoardNotice] = useState<string | null>(null);
-  const [verifyTicket, setVerifyTicket] = useState<StaffTicket | null>(props.initialVerifyOpen ? baseTickets[1] ?? null : null);
+  const [verifyTicketId, setVerifyTicketId] = useState<string | null>(props.initialVerifyOpen ? baseTickets[1]?.id ?? null : null);
   useEffect(() => { if (props.initialTickets) setTickets([...props.initialTickets]); }, [props.initialTickets]);
   useEffect(() => {
-    setVerifyTicket(props.initialVerifyOpen ? baseTickets[1] ?? null : null);
+    setVerifyTicketId(props.initialVerifyOpen ? baseTickets[1]?.id ?? null : null);
   }, [props.initialVerifyOpen, status]);
+  const verifyTicket = verifyTicketId ? tickets.find((t) => t.id === verifyTicketId) ?? null : null;
 
   const visible = status === "empty" ? [] : tickets;
   async function stageReady(ticket: StaffTicket) {
@@ -30,7 +31,7 @@ export function GreenLeafStaff(props: {
   }
   function handleComplete(id: string, nextStatus: "Completed" | "Cancelled") {
     setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
-    setVerifyTicket(null);
+    setVerifyTicketId(null);
   }
 
   return (
@@ -56,7 +57,7 @@ export function GreenLeafStaff(props: {
                 <div className="cb-muted">{t.itemCount} item(s) • Total at Pickup: {formatUsd(t.totalCents)} • {t.note}</div>
                 <div className="cb-inline">
                   {t.status === "Reserved" && <button type="button" className="cb-btn cb-btn-primary" onClick={() => { void stageReady(t); }}>Mark Ready for Pickup</button>}
-                  <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setVerifyTicket(t)}>
+                  <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setVerifyTicketId(t.id)}>
                     {t.status === "Ready for Pickup" ? "Complete Pickup" : "Verify Pickup / Cancel"}
                   </button>
                 </div>
@@ -70,7 +71,7 @@ export function GreenLeafStaff(props: {
           </aside>
         </div>
       </main>
-      <StaffVerifyModal key={verifyTicket?.id ?? "closed"} ticket={verifyTicket} status={status} onSubmitLive={props.onUpdateStatusLive} onComplete={handleComplete} onClose={() => setVerifyTicket(null)} />
+      <StaffVerifyModal key={verifyTicket?.id ?? "closed"} ticket={verifyTicket} status={status} onSubmitLive={props.onUpdateStatusLive} onComplete={handleComplete} onClose={() => setVerifyTicketId(null)} />
     </div>
   );
 }
