@@ -2,8 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
 import { bootGreenLeafSite } from "./agent/site";
 import { GREENLEAF_SHELF, INITIAL_STAFF_TICKETS, type ShelfItem, type StaffTicket } from "./api";
-import { greenLeafStore } from "./store/greenleaf.store";
-import { fetchGreenLeafInventory, mapBoardEntryToStaffTicket, mapInventoryDtoToShelfItem, submitLivePickupHold } from "./store/greenleaf-live";
+import { fetchGreenLeafInventory, submitLivePickupHold, subscribeGreenLeafUiState } from "./store/greenleaf-live";
 import { fetchPublicBoardLive, stageTicketReadyLive, subscribeGreenLeafBoardSse, updateTicketStatusLive } from "./store/greenleaf-staff-live";
 import { GreenLeafCustomer } from "./components/GreenLeafCustomer";
 import { GreenLeafStaff } from "./components/GreenLeafStaff";
@@ -24,11 +23,9 @@ export function App() {
     let engine: { destroy?: () => void } | null = null;
     bootGreenLeafSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
     let active = true;
-    const unsubStore = greenLeafStore.subscribe((state) => {
-      if (!active) return;
-      const invList = Object.values(state.inventoryByRxcui);
-      if (invList.length > 0) setShelf(invList.map(mapInventoryDtoToShelfItem));
-      if (isStaff) setTickets(state.publicBoardEntries.map(mapBoardEntryToStaffTicket));
+    const unsubStore = subscribeGreenLeafUiState({
+      onShelf: (items) => { if (active) setShelf(items); },
+      onTickets: isStaff ? (list) => { if (active) setTickets(list); } : undefined,
     });
     fetchGreenLeafInventory().then((res) => { if (active) { setShelf(res.items); setApiFallback(res.offlineFallback); } });
     let unsubBoard: () => void = () => undefined;

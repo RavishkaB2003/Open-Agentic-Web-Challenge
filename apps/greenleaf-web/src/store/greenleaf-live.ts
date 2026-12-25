@@ -43,6 +43,14 @@ export function mapBoardEntryToStaffTicket(entry: PublicBoardEntryDto): StaffTic
   };
 }
 
+export function subscribeGreenLeafUiState(cb: { onShelf: (items: ShelfItem[]) => void; onTickets?: (tickets: StaffTicket[]) => void }): () => void {
+  return greenLeafStore.subscribe((state) => {
+    const inv = Object.values(state.inventoryByRxcui);
+    if (inv.length > 0) cb.onShelf(inv.map(mapInventoryDtoToShelfItem));
+    if (cb.onTickets) cb.onTickets(state.publicBoardEntries.map(mapBoardEntryToStaffTicket));
+  });
+}
+
 export async function fetchGreenLeafInventory(
   opts: { apiBase?: string; fetchImpl?: typeof globalThis.fetch } = {},
 ): Promise<{ items: ShelfItem[]; offlineFallback: boolean }> {
