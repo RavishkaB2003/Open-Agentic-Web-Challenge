@@ -1,11 +1,22 @@
 import { MongoClient } from "mongodb";
 import { parseEnvConfig } from "./config/env-config.ts";
 import { ApiContainer } from "./container.ts";
+import { CANONICAL_MONGO_CLIENT_OPTIONS } from "./persistence/mongo-schema-bootstrap.ts";
+import { DRUGS_NADAC_COLLECTION } from "./persistence/validators/index.ts";
 
 export async function startServer(rawEnv: Record<string, string | undefined> = process.env): Promise<{ close: () => Promise<void> }> {
   const env = parseEnvConfig(rawEnv);
-  const mongoClient = new MongoClient(env.MONGODB_URI, { maxPoolSize: 10 });
+  const mongoClient = new MongoClient(env.MONGODB_URI, CANONICAL_MONGO_CLIENT_OPTIONS);
   await mongoClient.connect();
+  const hello = await mongoClient.db(env.MONGODB_DB).admin().command({ hello: 1 });
+  if (!hello.setName && hello.msg !== "isdbgrid") {
+    await mongoClient.close();
+    throw new Error("MongoDB replica set required (use MongoDB Atlas M0 or local mongod --replSet rs0 for transactions)");
+  }
+  const seededDrugs = await mongoClient.db(env.MONGODB_DB).collection(DRUGS_NADAC_COLLECTION).countDocuments();
+  if (seededDrugs < 44) {
+    process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: "warn", event: "catalog_unseeded", seededDrugs, hint: "Run npm run db:seed before testing" })}\n`);
+  }
   const container = ApiContainer.create(env, mongoClient);
   await container.sweeper.start(60_000);
 
