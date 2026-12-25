@@ -61,9 +61,11 @@ export function getHouseholdProfileView(): HouseholdProfileView {
   };
 }
 
-export function saveHouseholdProfileView(input: { householdSize: number; annualIncomeUsd: number; coverageLabel: string; allergies: string[] }): HouseholdProfileView {
+export function saveHouseholdProfileView(input: { householdSize: number; annualIncomeUsd: number | null; coverageLabel: string; allergies: string[] }): HouseholdProfileView {
   const size = Math.max(1, Math.min(12, Math.round(input.householdSize || 1)));
-  const income = Math.max(0, Math.min(500_000, Math.round(input.annualIncomeUsd || 0)));
+  const income = input.annualIncomeUsd === null || !Number.isFinite(input.annualIncomeUsd)
+    ? null
+    : Math.max(0, Math.min(500_000, Math.round(input.annualIncomeUsd)));
   const tier = COVERAGE_OPTIONS.find((c) => c.label === input.coverageLabel)?.tier ?? "UNINSURED_CASH";
   const cleanAllergies = input.allergies.filter((a) => a !== "None");
   const tags = cleanAllergies.length === 0

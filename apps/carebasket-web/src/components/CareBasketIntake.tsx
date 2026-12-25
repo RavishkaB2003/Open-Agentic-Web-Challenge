@@ -53,7 +53,8 @@ export function CareBasketIntake(props: {
     });
   }
   function handleSaveProfile() {
-    const saved = saveHouseholdProfileView({ householdSize: Number(draftSize), annualIncomeUsd: Number(draftIncome), coverageLabel: draftCoverage, allergies: draftAllergies });
+    const parsedIncome = draftIncome.trim() === "" ? null : Number(draftIncome);
+    const saved = saveHouseholdProfileView({ householdSize: Number(draftSize), annualIncomeUsd: parsedIncome, coverageLabel: draftCoverage, allergies: draftAllergies });
     setProfile(saved);
     setEditOpen(false);
     props.onProfileSaved?.(saved);
@@ -118,7 +119,7 @@ export function CareBasketIntake(props: {
             </div>
             <div className="cb-inline">
               <button type="button" className="cb-btn cb-btn-primary" onClick={handleSaveProfile}>Save Private Profile</button>
-              <button type="button" className="cb-btn cb-btn-ghost" onClick={() => setEditOpen(false)}>Cancel</button>
+              <button type="button" className="cb-btn cb-btn-ghost" onClick={() => { syncDrafts(profile); setEditOpen(false); }}>Cancel</button>
             </div>
           </div>
         )}

@@ -49,6 +49,7 @@ export function App() {
   async function handleOpenGuide(entry: CivicRxEntry) {
     guideAbortRef.current?.abort();
     askAbortRef.current?.abort();
+    askAbortRef.current = null;
     const ctrl = new AbortController();
     guideAbortRef.current = ctrl;
     setGuideBusy(false);
@@ -81,7 +82,9 @@ export function App() {
         onSelectEntry={(id) => {
           selectCivicRxEntry(id);
           guideAbortRef.current?.abort();
+          guideAbortRef.current = null;
           askAbortRef.current?.abort();
+          askAbortRef.current = null;
           setGuideBusy(false);
           setGuideInfo(null);
           setGuideAnswer(null);
