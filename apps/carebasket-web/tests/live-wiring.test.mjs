@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { WriteWindowLauncher } from "@carebasket/runtime-bridge";
 import { careBasketStore } from "../src/store/carebasket.store.ts";
+import { askSavingsHelper } from "../src/store/carebasket-chat.ts";
+import { saveHouseholdProfileView } from "../src/store/carebasket-profile.ts";
 import {
   evaluateLiveSubsidies,
   fetchCarePackSavings,
@@ -74,4 +76,36 @@ test("launchGreenLeafWriteWindow uses /bridge/reserve-popup.html, exact IPv6 ori
   const receiptCheck = await verifyLivePrivacyReceipt();
   assert.equal(receiptCheck.verified, true);
   assert.equal(receiptCheck.digestPrefix.length, 12);
+});
+
+test("saveHouseholdProfileView updates private store and askSavingsHelper blocks PII before fetch then streams SSE", async () => {
+  const saved = saveHouseholdProfileView({ householdSize: 3, annualIncomeUsd: 26000, coverageLabel: "Medicare Part D", allergies: ["Sulfa"] });
+  assert.equal(saved.povertyLevelLabel, "Under 135% Poverty Level");
+  assert.deepEqual(saved.allergies, ["Sulfa"]);
+
+  let fetchCalled = false;
+  const blocked = await askSavingsHelper("My income is $26000 and phone is 555-222-3333", {
+    apiBase: "http://localhost:4000",
+    fetchImpl: async () => { fetchCalled = true; return new Response("", { status: 200 }); },
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal("blockedByFirewall" in blocked && blocked.blockedByFirewall, true);
+  assert.equal(fetchCalled, false);
+
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    start(ctrl) {
+      ctrl.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Generic Atorvastatin "}}]}\n\n'));
+      ctrl.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"saves over 90%."}}]}\n\ndata: [DONE]\n\n'));
+      ctrl.close();
+    },
+  });
+  let streamed = "";
+  const okRes = await askSavingsHelper("What is the generic for Lipitor 20 mg?", {
+    apiBase: "http://localhost:4000",
+    onDelta: (t) => { streamed = t; },
+    fetchImpl: async () => new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } }),
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(streamed, "Generic Atorvastatin saves over 90%.");
 });

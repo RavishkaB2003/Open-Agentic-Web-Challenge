@@ -27,6 +27,18 @@ test("CareBasket zero-login journey: live catalog, ephemeral note redactor, perm
   expect(stored).not.toContain("555-234-5678");
   expect(stored).not.toContain("patient@test.local");
 
+  // Edit Household & Allergies live editor updates private FPL badge locally
+  await page.getByRole("button", { name: /Edit Household & Allergies/i }).click();
+  await page.getByLabel(/Annual Income/i).fill("20000");
+  await page.getByRole("button", { name: /^Sulfa$/i }).click();
+  await page.getByRole("button", { name: /Save Private Profile/i }).click();
+  await expect(page.getByText(/Under 135% Poverty Level/i)).toBeVisible();
+
+  // Savings Helper Ask input blocks raw PII locally via privacy firewall before sending
+  await page.getByLabel(/Ask Savings Helper/i).fill("My phone is 555-234-5678 and income is $20000");
+  await page.getByRole("button", { name: /^Ask$/i }).click();
+  await expect(page.getByText(/Personal Info Protected/i)).toBeVisible();
+
   // Permission prompt (<= 140 chars plain English) -> live backend subsidy match
   await page.getByRole("button", { name: /Find My Lowest-Cost Safe Plan/i }).click();
   await expect(page.getByRole("dialog", { name: /Site Permission Request/i })).toBeVisible();

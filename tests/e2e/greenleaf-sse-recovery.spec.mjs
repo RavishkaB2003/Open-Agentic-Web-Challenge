@@ -15,6 +15,8 @@ test("CivicRx Commons live catalog and GreenLeaf storefront pass WCAG 2.2 AA", a
   await page.goto(CIVICRX_URL);
   await expect(page.getByRole("heading", { name: /Public Generic Price/i })).toBeVisible();
   await page.getByRole("button", { name: /Medicare Part D/i }).click();
+  await page.getByRole("button", { name: /Ask CivicRx Guide/i }).click();
+  await expect(page.getByText(/CivicRx Public Guide/i)).toBeVisible();
   await assertNoSeriousA11yViolations(page, "CivicRx Desktop 1440px");
 
   await page.goto(GREENLEAF_URL);

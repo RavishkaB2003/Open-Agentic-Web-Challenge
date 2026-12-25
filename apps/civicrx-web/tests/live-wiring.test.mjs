@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { civicRxStore } from "../src/store/civicrx.store.ts";
+import { askCivicRxGuideLive, fetchCivicRxEquivalenceLive } from "../src/store/civicrx-guide.ts";
 import { evaluateCivicRxProgramsLive, fetchCivicRxCatalogLive, selectCivicRxEntry } from "../src/store/civicrx-live.ts";
 
 const SAMPLE_DRUG = {
@@ -40,4 +41,23 @@ test("evaluateCivicRxProgramsLive maps plain-English filter to canonical FPL bra
   assert.ok(body.includes("MEDICARE_PART_D"));
   assert.equal(summaries.length, 1);
   assert.equal(civicRxStore.getState().subsidyMatches.length, 1);
+});
+
+test("fetchCivicRxEquivalenceLive and askCivicRxGuideLive query live endpoints cleanly", async () => {
+  const eq = await fetchCivicRxEquivalenceLive("861007", {
+    apiBase: "http://localhost:4000",
+    fetchImpl: async () => new Response(JSON.stringify({ alternatives: [SAMPLE_DRUG] }), { status: 200 }),
+  });
+  assert.equal(eq.alternatives.length, 1);
+  assert.match(eq.summary, /Found 1/);
+
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    start(c) { c.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Metformin is AB-rated."}}]}\n\ndata: [DONE]\n\n')); c.close(); },
+  });
+  const ans = await askCivicRxGuideLive("Metformin 500mg", "Is this generic FDA-approved?", {
+    apiBase: "http://localhost:4000",
+    fetchImpl: async () => new Response(stream, { status: 200 }),
+  });
+  assert.equal(ans, "Metformin is AB-rated.");
 });
