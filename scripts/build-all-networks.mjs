@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
+import { assertNoLoopbackInText, resolveOriginConfig, rewriteOriginStrings } from "./origin-config.mjs";
 import { syncAllRuntimes } from "./sync-runtime.mjs";
 
 const APP_SPECS = [
@@ -27,14 +28,23 @@ export function assertNoAgentCycles(agents) {
   for (const a of agents) dfs(a.name);
 }
 
-export function buildAndCheckAllNetworks(rootDir = process.cwd(), checkOnly = false) {
+export function buildAndCheckAllNetworks(rootDir = process.cwd(), checkOnly = false, opts = {}) {
+  const origins = resolveOriginConfig(opts.env ?? process.env, { requireHttps: opts.requireHttps });
   const results = [];
   for (const spec of APP_SPECS) {
     const appDir = path.join(rootDir, "apps", spec.app);
     const pubDir = path.join(appDir, "public");
-    const manifest = JSON.parse(fs.readFileSync(path.join(pubDir, "agent-manifest.json"), "utf8"));
-    const links = JSON.parse(fs.readFileSync(path.join(pubDir, "links.json"), "utf8"));
-    const hocon = parseHocon(fs.readFileSync(path.join(pubDir, `${spec.network}.hocon`), "utf8"));
+    const rawManifest = rewriteOriginStrings(fs.readFileSync(path.join(pubDir, "agent-manifest.json"), "utf8"), origins);
+    const rawLinks = rewriteOriginStrings(fs.readFileSync(path.join(pubDir, "links.json"), "utf8"), origins);
+    const rawHocon = rewriteOriginStrings(fs.readFileSync(path.join(pubDir, `${spec.network}.hocon`), "utf8"), origins);
+    if (origins.requireHttps) {
+      assertNoLoopbackInText(rawManifest, `${spec.app}/agent-manifest.json`);
+      assertNoLoopbackInText(rawLinks, `${spec.app}/links.json`);
+      assertNoLoopbackInText(rawHocon, `${spec.app}/${spec.network}.hocon`);
+    }
+    const manifest = JSON.parse(rawManifest);
+    const links = JSON.parse(rawLinks);
+    const hocon = parseHocon(rawHocon);
 
     if (manifest.publisher_funded !== true) throw new Error(`${spec.app}: publisher_funded must be true`);
     if (manifest.mock !== false) throw new Error(`${spec.app}: mock must be false`);
@@ -58,6 +68,9 @@ export function buildAndCheckAllNetworks(rootDir = process.cwd(), checkOnly = fa
 
     const distDir = path.join(appDir, "dist");
     if (!checkOnly && fs.existsSync(distDir)) {
+      fs.writeFileSync(path.join(distDir, "agent-manifest.json"), rawManifest);
+      fs.writeFileSync(path.join(distDir, "links.json"), rawLinks);
+      fs.writeFileSync(path.join(distDir, `${spec.network}.hocon`), rawHocon);
       fs.writeFileSync(path.join(distDir, `${spec.network}.network.json`), JSON.stringify(hocon, null, 2));
       fs.writeFileSync(path.join(distDir, "agent-mcp.json"), JSON.stringify({ protocolVersion: "2025-03-26", network: spec.network, tools: manifest.mcp_tools ?? [] }, null, 2));
       const wkDir = path.join(distDir, ".well-known");
@@ -93,6 +106,7 @@ export function buildAndCheckAllNetworks(rootDir = process.cwd(), checkOnly = fa
 
 if (process.argv[1]?.endsWith("build-all-networks.mjs")) {
   const checkOnly = process.argv.includes("--check");
-  const out = buildAndCheckAllNetworks(process.cwd(), checkOnly);
+  const requireHttps = process.argv.includes("--require-https") ? true : undefined;
+  const out = buildAndCheckAllNetworks(process.cwd(), checkOnly, { requireHttps });
   process.stdout.write(`${checkOnly ? "Checked" : "Built"} ${out.length} agent networks cleanly\n`);
 }
