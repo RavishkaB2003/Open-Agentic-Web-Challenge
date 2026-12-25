@@ -5,6 +5,7 @@ import type { StaffTicket } from "../api";
 export function StaffVerifyModal(props: {
   ticket: StaffTicket | null;
   status: ViewStatus;
+  onSubmitLive?: (params: { fullCode: string; targetStatus: "COMPLETED" | "CANCELLED"; pin?: string; overrideCode?: string; expectedVersion: number }) => Promise<{ ok: boolean; message?: string }>;
   onComplete: (ticketId: string, nextStatus: "Completed" | "Cancelled") => void;
   onClose: () => void;
 }) {
@@ -13,11 +14,13 @@ export function StaffVerifyModal(props: {
   const [showPin, setShowPin] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideCode, setOverrideCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   useEscapeClose(props.ticket !== null, props.onClose);
   if (!props.ticket) return null;
 
-  function submit(nextStatus: "Completed" | "Cancelled") {
+  async function submit(nextStatus: "Completed" | "Cancelled") {
+    if (submitting) return;
     if (props.status === "permission-denied") {
       setErrorMsg("Invalid manager override code — please check your code or use the customer's pickup code and PIN.");
       return;
@@ -29,6 +32,20 @@ export function StaffVerifyModal(props: {
     if (fullCode.trim().length < 6 || (!overrideCode.trim() && pin.trim().length !== 4)) {
       setErrorMsg("Enter the customer's full pickup code and either their 4-digit PIN or a manager override code.");
       return;
+    }
+    if (props.onSubmitLive) {
+      setSubmitting(true);
+      setErrorMsg(null);
+      try {
+        const res = await props.onSubmitLive({
+          fullCode: fullCode.trim(),
+          targetStatus: nextStatus === "Completed" ? "COMPLETED" : "CANCELLED",
+          pin: pin.trim() || undefined,
+          overrideCode: overrideCode.trim() || undefined,
+          expectedVersion: props.ticket!.version,
+        });
+        if (!res.ok) { setErrorMsg(res.message ?? "Unable to update pickup status."); return; }
+      } finally { setSubmitting(false); }
     }
     props.onComplete(props.ticket!.id, nextStatus);
     setErrorMsg(null); setFullCode(""); setPin(""); setOverrideCode("");
@@ -55,8 +72,8 @@ export function StaffVerifyModal(props: {
         </button>
         {overrideOpen && <input className="cb-input" type="password" aria-label="Manager Override Code" placeholder="Enter manager override code (never saved)" value={overrideCode} onChange={(e) => setOverrideCode(e.target.value)} />}
         <div className="cb-stack" style={{ gap: 8 }}>
-          <button type="button" className="cb-btn cb-btn-primary" onClick={() => submit("Completed")}>Confirm Pickup Complete</button>
-          <button type="button" className="cb-btn cb-btn-danger" onClick={() => submit("Cancelled")}>Cancel Hold &amp; Return Stock</button>
+          <button type="button" className="cb-btn cb-btn-primary" disabled={submitting} onClick={() => { void submit("Completed"); }}>Confirm Pickup Complete</button>
+          <button type="button" className="cb-btn cb-btn-danger" disabled={submitting} onClick={() => { void submit("Cancelled"); }}>Cancel Hold &amp; Return Stock</button>
           <button type="button" className="cb-btn cb-btn-ghost" onClick={props.onClose}>Close</button>
         </div>
       </div>

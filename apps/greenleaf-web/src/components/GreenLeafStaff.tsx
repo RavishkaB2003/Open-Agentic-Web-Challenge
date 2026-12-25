@@ -5,18 +5,28 @@ import { StaffVerifyModal } from "./StaffVerifyModal";
 
 export function GreenLeafStaff(props: {
   status?: ViewStatus; compact?: boolean; initialVerifyOpen?: boolean; initialTickets?: readonly StaffTicket[];
+  onStageReadyLive?: (ticket: StaffTicket) => Promise<{ ok: boolean; ticket?: StaffTicket; message?: string }>;
+  onUpdateStatusLive?: (params: { fullCode: string; targetStatus: "COMPLETED" | "CANCELLED"; pin?: string; overrideCode?: string; expectedVersion: number }) => Promise<{ ok: boolean; ticket?: StaffTicket; message?: string }>;
 }) {
   const status = props.status ?? "default";
   const baseTickets = props.initialTickets ?? INITIAL_STAFF_TICKETS;
   const [tickets, setTickets] = useState<StaffTicket[]>([...baseTickets]);
+  const [boardNotice, setBoardNotice] = useState<string | null>(null);
   const [verifyTicket, setVerifyTicket] = useState<StaffTicket | null>(props.initialVerifyOpen ? baseTickets[1] ?? null : null);
+  useEffect(() => { if (props.initialTickets) setTickets([...props.initialTickets]); }, [props.initialTickets]);
   useEffect(() => {
     setVerifyTicket(props.initialVerifyOpen ? baseTickets[1] ?? null : null);
   }, [props.initialVerifyOpen, status]);
 
   const visible = status === "empty" ? [] : tickets;
-  function stageReady(id: string) {
-    setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: "Ready for Pickup", note: "Bagged at Counter", version: t.version + 1 } : t)));
+  async function stageReady(ticket: StaffTicket) {
+    setBoardNotice(null);
+    if (props.onStageReadyLive) {
+      const res = await props.onStageReadyLive(ticket);
+      if (!res.ok) { setBoardNotice(res.message ?? "Unable to update ticket."); return; }
+      if (res.ticket) { setTickets((prev) => prev.map((t) => (t.id === ticket.id ? res.ticket! : t))); return; }
+    }
+    setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, status: "Ready for Pickup", note: "Bagged at Counter", version: t.version + 1 } : t)));
   }
   function handleComplete(id: string, nextStatus: "Completed" | "Cancelled") {
     setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
@@ -34,6 +44,7 @@ export function GreenLeafStaff(props: {
               <StatusBadge tone={status === "offline" ? "warning" : "success"} label={status === "offline" ? "Reconnecting..." : "Live Updates On"} />
             </div>
             <p className="cb-muted">Full customer pickup codes stay private on the customer&apos;s receipt until check-in at the counter.</p>
+            {boardNotice && <div className="cb-card cb-card-warning" role="alert">{boardNotice}</div>}
             {status === "loading" && <><div className="cb-skeleton" /><div className="cb-skeleton" /></>}
             {status !== "loading" && visible.length === 0 && <p className="cb-muted">No active pickup holds right now — holds placed from CareBasket or the storefront appear here live.</p>}
             {status !== "loading" && visible.map((t) => (
@@ -44,7 +55,7 @@ export function GreenLeafStaff(props: {
                 </div>
                 <div className="cb-muted">{t.itemCount} item(s) • Total at Pickup: {formatUsd(t.totalCents)} • {t.note}</div>
                 <div className="cb-inline">
-                  {t.status === "Reserved" && <button type="button" className="cb-btn cb-btn-primary" onClick={() => stageReady(t.id)}>Mark Ready for Pickup</button>}
+                  {t.status === "Reserved" && <button type="button" className="cb-btn cb-btn-primary" onClick={() => { void stageReady(t); }}>Mark Ready for Pickup</button>}
                   <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setVerifyTicket(t)}>
                     {t.status === "Ready for Pickup" ? "Complete Pickup" : "Verify Pickup / Cancel"}
                   </button>
@@ -59,7 +70,7 @@ export function GreenLeafStaff(props: {
           </aside>
         </div>
       </main>
-      <StaffVerifyModal key={verifyTicket?.id ?? "closed"} ticket={verifyTicket} status={status} onComplete={handleComplete} onClose={() => setVerifyTicket(null)} />
+      <StaffVerifyModal key={verifyTicket?.id ?? "closed"} ticket={verifyTicket} status={status} onSubmitLive={props.onUpdateStatusLive} onComplete={handleComplete} onClose={() => setVerifyTicket(null)} />
     </div>
   );
 }
