@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertTopLevelContext, bootReservePopup, isAllowedCallerOrigin, WriteWindow } from "../src/bridge/write-window.ts";
+import { assertTopLevelContext, bootReservePopup, isAllowedCallerOrigin, resolveAllowedWriteCallerOrigins, WriteWindow } from "../src/bridge/write-window.ts";
 
 const ATTEMPT_ID = "11111111-1111-4111-8111-111111111111";
 const BOARD_ID = "22222222-2222-4222-8222-222222222222";
@@ -141,4 +141,14 @@ test("Path A valid flow, quote-fail settlement, double-submit mutex, pre-submit 
   const unkRes = await unkP;
   assert.equal(unkRes.ok, false);
   assert.equal("errorCode" in unkRes && unkRes.errorCode, "UNKNOWN_OUTCOME");
+});
+
+test("resolveAllowedWriteCallerOrigins parameterizes HTTPS CareBasket origin and drops localhost", () => {
+  const prod = resolveAllowedWriteCallerOrigins("https://carebasket.civic-health.org", { requireHttps: true });
+  assert.deepEqual(prod, ["https://carebasket.civic-health.org"]);
+  assert.equal(isAllowedCallerOrigin("https://carebasket.civic-health.org", prod), true);
+  assert.equal(isAllowedCallerOrigin("http://localhost:5173", prod), false);
+  assert.throws(() => resolveAllowedWriteCallerOrigins("*", { requireHttps: true }), /WILDCARD/);
+  assert.throws(() => resolveAllowedWriteCallerOrigins("http://carebasket.civic-health.org", { requireHttps: true }), /NON_HTTPS/);
+  assert.throws(() => resolveAllowedWriteCallerOrigins("", { requireHttps: true }), /REQUIRED_FOR_HTTPS/);
 });
