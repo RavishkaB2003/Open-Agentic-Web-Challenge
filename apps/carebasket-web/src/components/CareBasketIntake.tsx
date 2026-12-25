@@ -1,15 +1,17 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { StatusBadge } from "@carebasket/ui-kit";
 import { CARE_PACKS } from "../catalog";
+import { careBasketStore } from "../store/carebasket.store";
 import {
   ALLERGY_OPTIONS,
   COVERAGE_OPTIONS,
   getHouseholdProfileView,
+  redactDoctorNoteLocally,
   saveHouseholdProfileView,
   type HouseholdProfileView,
 } from "../store/carebasket-profile";
-import { redactNoteEphemeral, type CarePackOption } from "../types";
+import type { CarePackOption } from "../types";
 
 export function CareBasketIntake(props: {
   packs?: readonly CarePackOption[];
@@ -29,10 +31,19 @@ export function CareBasketIntake(props: {
   const [profile, setProfile] = useState<HouseholdProfileView>(() => getHouseholdProfileView());
   const [editOpen, setEditOpen] = useState(false);
   const [draftSize, setDraftSize] = useState(String(profile.householdSize));
-  const [draftIncome, setDraftIncome] = useState(String(profile.annualIncomeUsd));
+  const [draftIncome, setDraftIncome] = useState(profile.annualIncomeUsd !== null ? String(profile.annualIncomeUsd) : "");
   const [draftCoverage, setDraftCoverage] = useState(profile.coverageLabel);
   const [draftAllergies, setDraftAllergies] = useState<string[]>(profile.allergies);
   const packs = props.packs ?? CARE_PACKS;
+
+  function syncDrafts(next: HouseholdProfileView) {
+    setProfile(next);
+    setDraftSize(String(next.householdSize));
+    setDraftIncome(next.annualIncomeUsd !== null ? String(next.annualIncomeUsd) : "");
+    setDraftCoverage(next.coverageLabel);
+    setDraftAllergies(next.allergies);
+  }
+  useEffect(() => careBasketStore.subscribe(() => { syncDrafts(getHouseholdProfileView()); }), []);
 
   function toggleAllergy(label: string) {
     if (label === "None") { setDraftAllergies(["None"]); return; }
@@ -73,7 +84,7 @@ export function CareBasketIntake(props: {
           <div className="cb-stack" style={{ padding: 12, borderRadius: 12, background: "var(--cb-surface-subtle)" }}>
             <textarea className="cb-input" rows={2} aria-label="Paste doctor note privately" placeholder="Paste note here — phone numbers and emails are removed privately in your browser..." value={rawNote} onChange={(e) => setRawNote(e.target.value)} />
             <div className="cb-inline">
-              <button type="button" className="cb-btn cb-btn-primary" onClick={() => setNoteResult(redactNoteEphemeral(rawNote))}>Find Medicines Privately</button>
+              <button type="button" className="cb-btn cb-btn-primary" onClick={() => setNoteResult(redactDoctorNoteLocally(rawNote))}>Find Medicines Privately</button>
               <button type="button" className="cb-btn cb-btn-ghost" onClick={() => { setRawNote(""); setNoteResult(null); setNoteOpen(false); }}>Clear Note</button>
             </div>
             {noteResult && <p className="cb-muted" role="status">Cleaned locally: {noteResult.redacted} ({noteResult.foundMeds.length} medicines matched)</p>}
@@ -85,12 +96,15 @@ export function CareBasketIntake(props: {
           <h2 className="cb-h3">2. Private Household Profile (Stays on Your Device)</h2>
           <StatusBadge tone="privacy" label={profile.povertyLevelLabel} />
         </div>
-        <p style={{ margin: 0 }}>Household: {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} • Annual Income: ${profile.annualIncomeUsd.toLocaleString()} (never shared) • Coverage: {profile.coverageLabel} • Allergies: {profile.allergies.join(", ")}</p>
+        <p style={{ margin: 0 }}>
+          Household: {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} • Annual Income:{" "}
+          {profile.annualIncomeUsd !== null ? `$${profile.annualIncomeUsd.toLocaleString()} (never shared)` : "Not set (enter to check assistance)"} • Coverage: {profile.coverageLabel} • Allergies: {profile.allergies.join(", ")}
+        </p>
         {editOpen && (
           <div className="cb-stack" style={{ padding: 12, borderRadius: 12, background: "var(--cb-surface-subtle)" }}>
             <div className="cb-inline">
               <label style={{ flex: 1, minWidth: 130 }}><span className="cb-muted">Household Size</span><input className="cb-input" type="number" min={1} max={12} value={draftSize} onChange={(e) => setDraftSize(e.target.value)} /></label>
-              <label style={{ flex: 1, minWidth: 160 }}><span className="cb-muted">Annual Income ($)</span><input className="cb-input" type="number" min={0} max={500000} step={500} value={draftIncome} onChange={(e) => setDraftIncome(e.target.value)} /></label>
+              <label style={{ flex: 1, minWidth: 160 }}><span className="cb-muted">Annual Income ($)</span><input className="cb-input" type="number" min={0} max={500000} step={500} placeholder="e.g. 32000" value={draftIncome} onChange={(e) => setDraftIncome(e.target.value)} /></label>
               <label style={{ flex: 1, minWidth: 180 }}><span className="cb-muted">Coverage</span>
                 <select className="cb-input" value={draftCoverage} onChange={(e) => setDraftCoverage(e.target.value)}>
                   {COVERAGE_OPTIONS.map((c) => <option key={c.label} value={c.label}>{c.label}</option>)}
@@ -117,7 +131,7 @@ export function CareBasketIntake(props: {
           <div className="cb-row" role="alert">
             <span>Clear all saved medications and household info from this browser?</span>
             <div className="cb-inline">
-              <button type="button" className="cb-btn cb-btn-danger" onClick={() => { setEditOpen(false); props.onConfirmWipe(); }}>Clear Everything</button>
+              <button type="button" className="cb-btn cb-btn-danger" onClick={() => { setEditOpen(false); setNoteOpen(false); setRawNote(""); setNoteResult(null); props.onConfirmWipe(); }}>Clear Everything</button>
               <button type="button" className="cb-btn cb-btn-secondary" onClick={props.onCancelWipe}>Keep My Plan</button>
             </div>
           </div>

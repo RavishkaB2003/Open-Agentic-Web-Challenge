@@ -26,9 +26,11 @@ export function App() {
   const [chatBusy, setChatBusy] = useState(false);
   const [firewallMsg, setFirewallMsg] = useState<string | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const [pendingDiff, setPendingDiff] = useState(() => careBasketStore.getState().pendingDiffQueue[0] ?? null);
 
   useEffect(() => {
+    mountedRef.current = true;
     const unsub = careBasketStore.subscribe((state) => {
       setPendingDiff(state.pendingDiffQueue[0] ?? null);
       if (state.privateReceipt?.reservationCode) setPickupCode(state.privateReceipt.reservationCode);
@@ -36,7 +38,7 @@ export function App() {
     let destroyed = false;
     let engine: { destroy?: () => void } | null = null;
     bootCareBasketSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
-    return () => { destroyed = true; unsub(); chatAbortRef.current?.abort(); disposeGreenLeafLauncher(); engine?.destroy?.(); };
+    return () => { mountedRef.current = false; destroyed = true; unsub(); chatAbortRef.current?.abort(); disposeGreenLeafLauncher(); engine?.destroy?.(); };
   }, []);
 
   useEffect(() => {
@@ -74,8 +76,12 @@ export function App() {
     setFirewallMsg(null);
     setChatBusy(true);
     setChatReply("Thinking...");
-    const out = await askSavingsHelper(question, { signal: ctrl.signal, onDelta: (t) => setChatReply(t) });
-    if (chatAbortRef.current === ctrl) setChatBusy(false);
+    const out = await askSavingsHelper(question, {
+      signal: ctrl.signal,
+      onDelta: (t) => { if (mountedRef.current && chatAbortRef.current === ctrl) setChatReply(t); },
+    });
+    if (!mountedRef.current || chatAbortRef.current !== ctrl) return;
+    setChatBusy(false);
     if (out.ok) setChatReply(out.text);
     else if (out.blockedByFirewall) { setFirewallMsg(out.message); setChatReply(null); }
     else setChatReply(out.message);
@@ -92,12 +98,21 @@ export function App() {
         chatBusy={chatBusy}
         firewallBlockedMsg={firewallMsg}
         onAskQuestion={(q) => { void handleAskQuestion(q); }}
-        onStopQuestion={() => { chatAbortRef.current?.abort(); setChatBusy(false); }}
+        onStopQuestion={() => { chatAbortRef.current?.abort(); chatAbortRef.current = null; setChatBusy(false); setChatReply("Stopped waiting for an answer."); }}
         pendingSuggestion={pendingDiff ? { id: pendingDiff.diffId, summary: pendingDiff.summary } : null}
         onAcceptSuggestion={(id) => careBasketDiffGate.commit(id)}
         onRejectSuggestion={(id) => careBasketDiffGate.discard(id)}
         onPackSelected={(id) => { setPack(id); setPackReloadKey((k) => k + 1); }}
-        onWipeAll={() => { careBasketStore.getState().wipeAllLocalData(); setPickupCode(undefined); setHelperNote(undefined); setChatReply(null); setFirewallMsg(null); }}
+        onWipeAll={() => {
+          chatAbortRef.current?.abort();
+          chatAbortRef.current = null;
+          setChatBusy(false);
+          careBasketStore.getState().wipeAllLocalData();
+          setPickupCode(undefined);
+          setHelperNote(undefined);
+          setChatReply(null);
+          setFirewallMsg(null);
+        }}
         onOpenPermission={() => setPermOpen(true)}
         onOpenPrintSheet={() => setPrintOpen(true)}
         onOpenReserve={() => { void launchGreenLeafReserve(); }}
