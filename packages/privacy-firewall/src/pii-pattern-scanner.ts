@@ -30,8 +30,12 @@ const DIRECT_PATTERNS: ReadonlyArray<{ category: PiiCategory; regex: RegExp; gro
   { category: "EMAIL", regex: /\b[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,128}\.[A-Z]{2,24}\b/gi },
   { category: "PHONE", regex: /(?:\+?1[-. ]?)?(?:\(\d{3}\)[-. ]?|\b\d{3}[-. ])\d{3}[-. ]\d{4}\b/g },
   { category: "CURRENCY_AMOUNT", regex: /(?:\$[ \t]*|\bUSD[ \t]+)\d[\d,]*(?:\.\d{1,2})?\b/gi },
-  { category: "PATIENT_NAME", regex: /\b(?:Patient(?:[ \t]+Name)?|Full[ \t]+Name|My[ \t]+name[ \t]+is)[ \t]*:?[ \t]+([A-Z][a-zA-Z'-]+(?:[ \t]+[A-Z][a-zA-Z'-]+){1,2})\b/g, group: 1 },
   { category: "HOUSEHOLD_SIZE", regex: /\b(?:household[ \t]+(?:of|size:?|has)[ \t]+\d{1,2}(?:[ \t]+(?:people|persons|members))?|\d{1,2}[ \t]+(?:people|persons|members)[ \t]+in[ \t]+(?:my|our)[ \t]+household)\b/gi },
+];
+
+const PATIENT_NAME_PATTERNS: readonly RegExp[] = [
+  /\b(?:patient(?:[ \t]+name)?|full[ \t]+name)[ \t]*:[ \t]*([a-z][a-z'-]+(?:[ \t]+[a-z][a-z'-]+){1,2})\b/gi,
+  /\bmy[ \t]+name[ \t]+is[ \t]+([a-z][a-z'-]+(?:[ \t]+[a-z][a-z'-]+){1,2})\b/gi,
 ];
 
 const STREET_PATTERN =
@@ -62,6 +66,12 @@ export function scanPiiPatterns(rawText: string, redactedPiiSpans: readonly stri
     regex.lastIndex = 0;
     for (const hit of text.matchAll(regex)) {
       matches.push({ category, value: hit[0], bareValue: (group ? hit[group] : hit[0]).trim() });
+    }
+  }
+  for (const nameRe of PATIENT_NAME_PATTERNS) {
+    nameRe.lastIndex = 0;
+    for (const hit of text.matchAll(nameRe)) {
+      matches.push({ category: "PATIENT_NAME", value: hit[0], bareValue: (hit[1] ?? hit[0]).trim() });
     }
   }
   const streetSafeText = maskPharmacologyTokens(text);

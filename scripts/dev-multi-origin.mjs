@@ -5,7 +5,7 @@ import { findMissingFullStackKeys, loadLocalEnv } from "./load-local-env.mjs";
 import { syncAllRuntimes } from "./sync-runtime.mjs";
 
 const BACKEND_SECRET_KEYS = new Set([
-  "MONGODB_URI", "MONGODB_DB", "OTARI_API_KEY", "BACKUP_LLM_API_KEY",
+  "MONGODB_URI", "MONGODB_ADMIN_URI", "MONGODB_DB", "OTARI_API_KEY", "BACKUP_LLM_API_KEY",
   "OPENAI_API_KEY", "OPENROUTER_API_KEY", "DEMO_PHARMACIST_TOKEN",
   "EDGE_PROXY_SECRET", "IP_HASH_PEPPER", "LLM_PRIMARY_BASE_URL",
   "LLM_BACKUP_BASE_URL", "LLM_PRIMARY_MODEL", "LLM_BACKUP_MODEL",

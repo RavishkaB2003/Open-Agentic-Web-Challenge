@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateEgressPayload } from "../src/egress-firewall-policy.ts";
+import { redactClinicalNoteTransient } from "../src/clinical-note-redactor.ts";
 
 test("SEC-001 returns actionable EGRESS_TOO_LONG message when payload exceeds 140 chars", () => {
   const longText = "Check prices for ".padEnd(155, "a");
@@ -75,6 +76,15 @@ test("ISO-01 expands canonical allergy enum tags and blocks labeled patient name
   const nameRes = evaluateEgressPayload("Patient Name: Evelyn Carter asking about Lipitor", {}, { enforceLengthCap: false });
   assert.equal(nameRes.allowed, false);
   assert.ok(nameRes.reasons.includes("PATIENT_NAME"));
+  assert.equal(evaluateEgressPayload("my name is evelyn carter asking about Lipitor", {}, { enforceLengthCap: false }).allowed, false);
+  assert.equal(evaluateEgressPayload("patient name: evelyn carter", {}, { enforceLengthCap: false }).allowed, false);
+  assert.equal(evaluateEgressPayload("How do I apply for the Merck Patient Assistance Program for Januvia?", {}, { enforceLengthCap: false }).allowed, true);
+  assert.equal(evaluateEgressPayload("Does Eliquis have a Patient Copay Card?", {}, { enforceLengthCap: false }).allowed, true);
+  const note = redactClinicalNoteTransient("Patient takes Lipitor 20mg daily for cholesterol.", [
+    { rxcui: "617318", displayName: "Atorvastatin 20mg", matchTerms: ["lipitor", "atorvastatin"] },
+  ]);
+  assert.deepEqual(note.matchedRxcuis, ["617318"]);
+  assert.ok(note.redactedPreview.includes("Lipitor"));
   const hhRes = evaluateEgressPayload("My household has 3 people, do we qualify?", {}, { enforceLengthCap: false });
   assert.equal(hhRes.allowed, false);
   assert.ok(hhRes.reasons.includes("HOUSEHOLD_SIZE"));
