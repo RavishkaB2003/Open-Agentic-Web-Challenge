@@ -33,17 +33,28 @@ function buildIncomeVariants(income: number): string[] {
   return [...variants].filter((v) => v.length >= 4);
 }
 
+const CANONICAL_ALLERGY_SYNONYMS: Record<string, readonly string[]> = {
+  PENICILLIN_BETA_LACTAM: ["penicillin", "beta lactam", "beta-lactam"],
+  SULFONAMIDE: ["sulfa", "sulfonamide", "sulfonamides"],
+  NSAID_SALICYLATE: ["nsaid", "nsaids", "salicylate", "aspirin"],
+  ACE_INHIBITOR: ["ace inhibitor", "ace-inhibitor"],
+  STATIN: ["statin", "statins"],
+  STATIN_MYOPATHY: ["statin", "statins", "myopathy"],
+};
+
 function expandAllergyTokens(rawAllergies: readonly string[]): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const raw of rawAllergies) {
     const norm = normalizeForSecurityScan(raw).trim();
-    if (!norm || norm.toUpperCase() === "NONE") continue;
-    for (const part of norm.split(/[(),/;]+/)) {
+    const upper = norm.toUpperCase();
+    if (!norm || upper === "NONE") continue;
+    for (const syn of CANONICAL_ALLERGY_SYNONYMS[upper] ?? []) out.add(syn);
+    for (const part of norm.split(/[(),/;_]+/)) {
       const tok = part.trim();
-      if (tok.length >= 3 && tok.toUpperCase() !== "NONE") out.push(tok);
+      if (tok.length >= 3 && tok.toUpperCase() !== "NONE") out.add(tok);
     }
   }
-  return out;
+  return [...out];
 }
 
 export function evaluateEgressPayload(

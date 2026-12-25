@@ -58,3 +58,24 @@ test("ISO-01 blocks sly_data allergies, redacted spans, and deep JSON nesting", 
   assert.equal(deepRes.allowed, false);
   assert.ok(deepRes.reasons.includes("MAX_DEPTH_EXCEEDED"));
 });
+
+test("ISO-01 expands canonical allergy enum tags and blocks labeled patient names & household size", () => {
+  const sly = { allergies: ["PENICILLIN_BETA_LACTAM", "SULFONAMIDE", "NSAID_SALICYLATE", "ACE_INHIBITOR", "STATIN"] };
+  for (const prompt of [
+    "I have a Penicillin allergy, what can I take?",
+    "I am allergic to Sulfa drugs",
+    "Can I avoid NSAID options?",
+    "I had a reaction to an ACE Inhibitor",
+    "I have a Statin allergy",
+  ]) {
+    const res = evaluateEgressPayload(prompt, sly, { enforceLengthCap: false });
+    assert.equal(res.allowed, false, `Expected blocked: ${prompt}`);
+    assert.ok(res.reasons.includes("SLY_ALLERGY"));
+  }
+  const nameRes = evaluateEgressPayload("Patient Name: John Doe asking about Lipitor", {}, { enforceLengthCap: false });
+  assert.equal(nameRes.allowed, false);
+  assert.ok(nameRes.reasons.includes("PATIENT_NAME"));
+  const hhRes = evaluateEgressPayload("My household has 3 people, do we qualify?", {}, { enforceLengthCap: false });
+  assert.equal(hhRes.allowed, false);
+  assert.ok(hhRes.reasons.includes("HOUSEHOLD_SIZE"));
+});

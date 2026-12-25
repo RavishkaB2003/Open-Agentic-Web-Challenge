@@ -6,6 +6,8 @@ export type PiiCategory =
   | "PHONE"
   | "STREET_ADDRESS"
   | "CURRENCY_AMOUNT"
+  | "PATIENT_NAME"
+  | "HOUSEHOLD_SIZE"
   | "REDACTED_SPAN";
 
 export interface PiiMatch {
@@ -28,6 +30,8 @@ const DIRECT_PATTERNS: ReadonlyArray<{ category: PiiCategory; regex: RegExp; gro
   { category: "EMAIL", regex: /\b[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,128}\.[A-Z]{2,24}\b/gi },
   { category: "PHONE", regex: /(?:\+?1[-. ]?)?(?:\(\d{3}\)[-. ]?|\b\d{3}[-. ])\d{3}[-. ]\d{4}\b/g },
   { category: "CURRENCY_AMOUNT", regex: /(?:\$[ \t]*|\bUSD[ \t]+)\d[\d,]*(?:\.\d{1,2})?\b/gi },
+  { category: "PATIENT_NAME", regex: /\b(?:Patient(?:[ \t]+Name)?|Full[ \t]+Name|My[ \t]+name[ \t]+is)[ \t]*:?[ \t]+([A-Z][a-zA-Z'-]+(?:[ \t]+[A-Z][a-zA-Z'-]+){1,2})\b/g, group: 1 },
+  { category: "HOUSEHOLD_SIZE", regex: /\b(?:household[ \t]+(?:of|size:?|has)[ \t]+\d{1,2}(?:[ \t]+(?:people|persons|members))?|\d{1,2}[ \t]+(?:people|persons|members)[ \t]+in[ \t]+(?:my|our)[ \t]+household)\b/gi },
 ];
 
 const STREET_PATTERN =
