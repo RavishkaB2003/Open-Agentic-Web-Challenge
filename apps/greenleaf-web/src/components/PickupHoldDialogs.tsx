@@ -19,6 +19,7 @@ export function PickupHoldDialogs(props: {
   const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [claimCode, setClaimCode] = useState(props.initialClaimCode ?? "");
+  const [lockedTotalCents, setLockedTotalCents] = useState<number | undefined>(undefined);
   const [submitNotice, setSubmitNotice] = useState<{ tone: "danger" | "warning"; message: string } | null>(null);
   useEscapeClose(props.modal !== "none", () => props.onChangeModal("none"));
   if (props.modal === "none") return null;
@@ -31,7 +32,7 @@ export function PickupHoldDialogs(props: {
     return <PickupHoldEmptyNotice onClose={() => props.onChangeModal("none")} />;
   }
   if (props.modal === "receipt") {
-    return <PickupHoldReceiptDialog claimCode={claimCode || "Pending confirmation"} onClose={() => props.onChangeModal("none")} />;
+    return <PickupHoldReceiptDialog claimCode={claimCode || "Pending confirmation"} totalCents={lockedTotalCents ?? props.selectedItem?.totalCents} onClose={() => props.onChangeModal("none")} />;
   }
   if (props.modal === "stock-updated") {
     return <StockUpdatedDialog onReview={() => props.onChangeModal("confirm")} onCancel={() => props.onChangeModal("none")} />;
@@ -46,7 +47,7 @@ export function PickupHoldDialogs(props: {
       const attemptId = props.attemptId ?? (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `att-${Date.now()}`);
       const out = await runner({ itemId: props.selectedItem?.id, pin, attemptId });
       if (out.kind === "stock_updated") props.onChangeModal("stock-updated");
-      else if (out.kind === "confirmed") { setClaimCode(out.code); props.onChangeModal("receipt"); }
+      else if (out.kind === "confirmed") { setClaimCode(out.code); setLockedTotalCents(out.totalCents); props.onChangeModal("receipt"); }
       else if (out.kind === "pending_202") setSubmitNotice({ tone: "warning", message: out.message });
       else setSubmitNotice({ tone: "danger", message: out.message });
     } catch {

@@ -103,7 +103,7 @@ export function App() {
         onOpenReserve={() => { void launchGreenLeafReserve(); }}
       />
       <PermissionPromptModal open={permOpen} onClose={(d) => { void handlePermissionDecision(d); }} />
-      <DoctorPrintSheetModal open={printOpen} status={status} requireConfirm pickupCode={pickupCode} onClose={() => setPrintOpen(false)} />
+      <DoctorPrintSheetModal open={printOpen} status={status} requireConfirm items={liveItems} pickupCode={pickupCode} onClose={() => setPrintOpen(false)} />
       <HoldStatusPendingModal
         open={pendingAttemptId !== null}
         attemptId={pendingAttemptId ?? undefined}

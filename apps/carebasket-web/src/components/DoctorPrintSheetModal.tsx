@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { StatusBadge, useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
+import { formatUsd, StatusBadge, useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
+import { DEFAULT_CARE_PACK_LINES } from "../catalog";
+import { getHouseholdProfileView } from "../store/carebasket-profile";
 import { verifyLivePrivacyReceipt } from "../store/carebasket-live";
+import { computeTotalSavingsCents, type SavingsLine } from "../types";
 
 export function DoctorPrintSheetModal(props: {
   open: boolean;
   status?: ViewStatus;
   requireConfirm?: boolean;
   pickupCode?: string;
+  items?: readonly SavingsLine[];
   onClose: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(!props.requireConfirm);
@@ -14,6 +18,9 @@ export function DoctorPrintSheetModal(props: {
   useEffect(() => { setConfirmed(!props.requireConfirm); }, [props.requireConfirm, props.status]);
   useEscapeClose(props.open, props.onClose);
   if (!props.open) return null;
+  const activeItems = props.items && props.items.length > 0 ? props.items : DEFAULT_CARE_PACK_LINES;
+  const totalSave = computeTotalSavingsCents(activeItems);
+  const profile = getHouseholdProfileView();
   if (props.status === "empty") {
     return (
       <div className="cb-scrim" role="alertdialog" aria-modal="true" aria-label="Doctor Print Sheet Empty">
@@ -38,7 +45,7 @@ export function DoctorPrintSheetModal(props: {
         <div className="cb-modal cb-stack">
           <div><StatusBadge tone="privacy" label="Confirm Print Sheet" /></div>
           <h2 className="cb-h2">Create Your Doctor &amp; Pharmacy Sheet?</h2>
-          <p className="cb-muted">Includes 3 medications and $808.20/mo in total estimated savings ($268.20 generics + $540.00 co-pay help). Everything stays strictly on your device.</p>
+          <p className="cb-muted">Includes {activeItems.length} medication(s) and {formatUsd(totalSave)}/mo in total estimated savings. Everything stays strictly on your device.</p>
           <div className="cb-inline">
             <button type="button" className="cb-btn cb-btn-primary" onClick={() => setConfirmed(true)}>Create Print Sheet</button>
             <button type="button" className="cb-btn cb-btn-ghost" onClick={props.onClose}>Go Back</button>
@@ -60,9 +67,13 @@ export function DoctorPrintSheetModal(props: {
         </div>
         {props.status === "error" && <div className="cb-card cb-card-danger" role="alert">Your medication list changed while preparing this sheet — please review your updated totals and try again.</div>}
         <div className="cb-stack" style={{ gap: 8 }}>
-          <div><strong>1. Generic Switches to Discuss with Your Doctor:</strong><br />• Lipitor 20 mg → Atorvastatin 20 mg (FDA-Approved Generic) — Save <span className="cb-nowrap">$206.40/mo</span><br />• Glucophage XR 500 mg → Metformin ER 500 mg (FDA-Approved Generic) — Save <span className="cb-nowrap">$61.80/mo</span></div>
-          <div><strong>2. Co-Pay Help Checklist:</strong><br />• Merck Helps Free Medication Program (Januvia 100 mg) — Fits 150%–250% Poverty Level</div>
-          <div><strong>3. Safety Reminder:</strong><br />• No active FDA recalls found. Please confirm your Penicillin allergy with your pharmacist.</div>
+          <div><strong>1. Generic Switches to Discuss with Your Doctor:</strong>
+            {activeItems.map((m) => (
+              <div key={m.id}>• {m.brand} → {m.generic} — Save <span className="cb-nowrap">{formatUsd(Math.max(0, m.brandCents - m.lowCents))}/mo</span></div>
+            ))}
+          </div>
+          <div><strong>2. Co-Pay Help Checklist:</strong><br />• Screened for {profile.povertyLevelLabel} ({profile.coverageLabel})</div>
+          <div><strong>3. Safety Reminder:</strong><br />• No active FDA recalls found. Please confirm your listed allergies ({profile.allergies.join(", ")}) with your pharmacist.</div>
         </div>
         <div className="cb-row">
           <span className="cb-muted">{receiptChecked ? "Privacy check passed — 0 personal details left this device." : "Verified: No personal details were shared."}</span>

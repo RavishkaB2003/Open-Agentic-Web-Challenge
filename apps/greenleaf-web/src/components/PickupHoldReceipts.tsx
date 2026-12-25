@@ -1,5 +1,5 @@
 import React from "react";
-import { StatusBadge } from "@carebasket/ui-kit";
+import { formatUsd, StatusBadge } from "@carebasket/ui-kit";
 
 export function PickupHoldBlockedNotice(props: { onClose: () => void }) {
   return (
@@ -26,7 +26,7 @@ export function PickupHoldEmptyNotice(props: { onClose: () => void }) {
   );
 }
 
-export function PickupHoldReceiptDialog(props: { claimCode: string; onClose: () => void }) {
+export function PickupHoldReceiptDialog(props: { claimCode: string; totalCents?: number; onClose: () => void }) {
   return (
     <div className="cb-scrim" role="dialog" aria-modal="true" aria-label="Pickup Hold Confirmed">
       <div className="cb-modal cb-stack" style={{ maxWidth: 480 }}>
@@ -36,7 +36,7 @@ export function PickupHoldReceiptDialog(props: { claimCode: string; onClose: () 
           <span className="cb-muted">Your Private Pickup Code (show with your 4-digit PIN):</span>
           <strong className="cb-mono" style={{ fontSize: 26, color: "var(--cb-action-text)" }}>{props.claimCode}</strong>
         </div>
-        <p className="cb-muted">Total at Pickup: $15.80 • Held for 24 hours • Pay at the GreenLeaf counter when you bring your prescription.</p>
+        <p className="cb-muted">Total at Pickup: {formatUsd(props.totalCents ?? 1580)} • Held for 24 hours • Pay at the GreenLeaf counter when you bring your prescription.</p>
         <div className="cb-inline">
           <button type="button" className="cb-btn cb-btn-primary" onClick={() => navigator.clipboard?.writeText(props.claimCode)}>Copy Pickup Code</button>
           <button type="button" className="cb-btn cb-btn-secondary" onClick={props.onClose}>Back to Storefront</button>
