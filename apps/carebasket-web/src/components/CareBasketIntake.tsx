@@ -2,6 +2,13 @@ import React, { useState } from "react";
 import { Search } from "lucide-react";
 import { StatusBadge } from "@carebasket/ui-kit";
 import { CARE_PACKS } from "../catalog";
+import {
+  ALLERGY_OPTIONS,
+  COVERAGE_OPTIONS,
+  getHouseholdProfileView,
+  saveHouseholdProfileView,
+  type HouseholdProfileView,
+} from "../store/carebasket-profile";
 import { redactNoteEphemeral, type CarePackOption } from "../types";
 
 export function CareBasketIntake(props: {
@@ -11,6 +18,7 @@ export function CareBasketIntake(props: {
   wipeConfirm: boolean;
   onSelectPack: (id: string) => void;
   onQueryChange: (q: string) => void;
+  onProfileSaved?: (profile: HouseholdProfileView) => void;
   onRequestWipe: () => void;
   onConfirmWipe: () => void;
   onCancelWipe: () => void;
@@ -18,7 +26,27 @@ export function CareBasketIntake(props: {
   const [noteOpen, setNoteOpen] = useState(false);
   const [rawNote, setRawNote] = useState("");
   const [noteResult, setNoteResult] = useState<{ redacted: string; foundMeds: string[]; blockedPii: boolean } | null>(null);
+  const [profile, setProfile] = useState<HouseholdProfileView>(() => getHouseholdProfileView());
+  const [editOpen, setEditOpen] = useState(false);
+  const [draftSize, setDraftSize] = useState(String(profile.householdSize));
+  const [draftIncome, setDraftIncome] = useState(String(profile.annualIncomeUsd));
+  const [draftCoverage, setDraftCoverage] = useState(profile.coverageLabel);
+  const [draftAllergies, setDraftAllergies] = useState<string[]>(profile.allergies);
   const packs = props.packs ?? CARE_PACKS;
+
+  function toggleAllergy(label: string) {
+    if (label === "None") { setDraftAllergies(["None"]); return; }
+    setDraftAllergies((prev) => {
+      const next = prev.filter((x) => x !== "None");
+      return next.includes(label) ? (next.filter((x) => x !== label).length ? next.filter((x) => x !== label) : ["None"]) : [...next, label];
+    });
+  }
+  function handleSaveProfile() {
+    const saved = saveHouseholdProfileView({ householdSize: Number(draftSize), annualIncomeUsd: Number(draftIncome), coverageLabel: draftCoverage, allergies: draftAllergies });
+    setProfile(saved);
+    setEditOpen(false);
+    props.onProfileSaved?.(saved);
+  }
   return (
     <div className="cb-stack">
       <section className="cb-card cb-stack" aria-label="Choose medications">
@@ -55,19 +83,41 @@ export function CareBasketIntake(props: {
       <section className="cb-card cb-card-privacy cb-stack" aria-label="Private household profile">
         <div className="cb-inline" style={{ justifyContent: "space-between" }}>
           <h2 className="cb-h3">2. Private Household Profile (Stays on Your Device)</h2>
-          <StatusBadge tone="privacy" label="150%–250% Poverty Level" />
+          <StatusBadge tone="privacy" label={profile.povertyLevelLabel} />
         </div>
-        <p style={{ margin: 0 }}>Household: 2 people • Annual Income: $32,000 (never shared) • Coverage: Uninsured / Cash • Allergies: Penicillin</p>
+        <p style={{ margin: 0 }}>Household: {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} • Annual Income: ${profile.annualIncomeUsd.toLocaleString()} (never shared) • Coverage: {profile.coverageLabel} • Allergies: {profile.allergies.join(", ")}</p>
+        {editOpen && (
+          <div className="cb-stack" style={{ padding: 12, borderRadius: 12, background: "var(--cb-surface-subtle)" }}>
+            <div className="cb-inline">
+              <label style={{ flex: 1, minWidth: 130 }}><span className="cb-muted">Household Size</span><input className="cb-input" type="number" min={1} max={12} value={draftSize} onChange={(e) => setDraftSize(e.target.value)} /></label>
+              <label style={{ flex: 1, minWidth: 160 }}><span className="cb-muted">Annual Income ($)</span><input className="cb-input" type="number" min={0} max={500000} step={500} value={draftIncome} onChange={(e) => setDraftIncome(e.target.value)} /></label>
+              <label style={{ flex: 1, minWidth: 180 }}><span className="cb-muted">Coverage</span>
+                <select className="cb-input" value={draftCoverage} onChange={(e) => setDraftCoverage(e.target.value)}>
+                  {COVERAGE_OPTIONS.map((c) => <option key={c.label} value={c.label}>{c.label}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="cb-inline" role="group" aria-label="Drug allergies">
+              {ALLERGY_OPTIONS.map((a) => (
+                <button key={a.label} type="button" className={`cb-btn ${draftAllergies.includes(a.label) ? "cb-btn-primary" : "cb-btn-secondary"}`} onClick={() => toggleAllergy(a.label)}>{a.label}</button>
+              ))}
+            </div>
+            <div className="cb-inline">
+              <button type="button" className="cb-btn cb-btn-primary" onClick={handleSaveProfile}>Save Private Profile</button>
+              <button type="button" className="cb-btn cb-btn-ghost" onClick={() => setEditOpen(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
         {!props.wipeConfirm ? (
           <div className="cb-inline">
-            <button type="button" className="cb-btn cb-btn-secondary">Edit Household &amp; Allergies</button>
+            <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setEditOpen((v) => !v)}>Edit Household &amp; Allergies</button>
             <button type="button" className="cb-btn cb-btn-ghost" onClick={props.onRequestWipe}>Clear Saved Info</button>
           </div>
         ) : (
           <div className="cb-row" role="alert">
             <span>Clear all saved medications and household info from this browser?</span>
             <div className="cb-inline">
-              <button type="button" className="cb-btn cb-btn-danger" onClick={props.onConfirmWipe}>Clear Everything</button>
+              <button type="button" className="cb-btn cb-btn-danger" onClick={() => { setEditOpen(false); props.onConfirmWipe(); }}>Clear Everything</button>
               <button type="button" className="cb-btn cb-btn-secondary" onClick={props.onCancelWipe}>Keep My Plan</button>
             </div>
           </div>
