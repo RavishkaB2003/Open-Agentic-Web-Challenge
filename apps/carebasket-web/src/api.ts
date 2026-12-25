@@ -8,7 +8,7 @@ const API_BASE =
 export const GREENLEAF_ORIGIN_URL =
   typeof import.meta !== "undefined" && import.meta.env && typeof import.meta.env.VITE_GREENLEAF_URL === "string"
     ? import.meta.env.VITE_GREENLEAF_URL.replace(/\/+$/, "")
-    : "http://127.0.0.1:5175";
+    : "http://[::1]:5175";
 
 export async function checkHoldStatusByIdempotency(attemptId: string): Promise<HoldRecoveryResult> {
   if (!API_BASE) {
