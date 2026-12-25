@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { StatusBadge, useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
+import { verifyLivePrivacyReceipt } from "../store/carebasket-live";
 
 export function DoctorPrintSheetModal(props: {
   open: boolean;
@@ -28,9 +29,8 @@ export function DoctorPrintSheetModal(props: {
     );
   }
   async function verifyPrivacyReceipt() {
-    const data = new TextEncoder().encode(JSON.stringify({ zeroPii: true, items: 3, genericSavingsCents: 26820 }));
-    if (crypto?.subtle) await crypto.subtle.digest("SHA-256", data);
-    setReceiptChecked(true);
+    const out = await verifyLivePrivacyReceipt();
+    setReceiptChecked(out.verified);
   }
   if (!confirmed) {
     return (

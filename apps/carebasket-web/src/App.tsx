@@ -1,35 +1,80 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
-import { GREENLEAF_ORIGIN_URL } from "./api";
+import { bootCareBasketSite } from "./agent/site";
+import { careBasketDiffGate } from "./agent/site-actions";
+import { careBasketStore } from "./store/carebasket.store";
+import { evaluateLiveSubsidies, fetchCarePackSavings, launchGreenLeafWriteWindow } from "./store/carebasket-live";
 import { CareBasketWorkspace } from "./components/CareBasketWorkspace";
 import { DoctorPrintSheetModal } from "./components/DoctorPrintSheetModal";
 import { HoldStatusPendingModal } from "./components/HoldStatusPendingModal";
 import { PermissionPromptModal } from "./components/PermissionPromptModal";
+import type { SavingsLine } from "./types";
 
 export function App() {
   const offline = !useOnlineStatus();
+  const [pack, setPack] = useState("diabetes");
+  const [liveItems, setLiveItems] = useState<SavingsLine[] | undefined>(undefined);
+  const [apiFallback, setApiFallback] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [pickupCode, setPickupCode] = useState<string | undefined>(undefined);
   const [pendingAttemptId, setPendingAttemptId] = useState<string | null>(null);
+  const [helperNote, setHelperNote] = useState<string | undefined>(undefined);
+  const [pendingDiff, setPendingDiff] = useState(() => careBasketStore.getState().pendingDiffQueue[0] ?? null);
 
-  function launchGreenLeafReserve() {
-    const attemptId = crypto?.randomUUID ? crypto.randomUUID() : `att-${Date.now()}`;
-    const url = `${GREENLEAF_ORIGIN_URL}/reserve?attemptId=${encodeURIComponent(attemptId)}`;
-    const popup = window.open(url, "greenleaf-pickup-hold", "width=540,height=720,noopener=false");
-    if (!popup) setPendingAttemptId(attemptId);
+  useEffect(() => {
+    const unsub = careBasketStore.subscribe((state) => {
+      setPendingDiff(state.pendingDiffQueue[0] ?? null);
+      if (state.privateReceipt?.reservationCode) setPickupCode(state.privateReceipt.reservationCode);
+    });
+    let destroyed = false;
+    let engine: { destroy?: () => void } | null = null;
+    bootCareBasketSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
+    return () => { destroyed = true; unsub(); engine?.destroy?.(); };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchCarePackSavings(pack).then((res) => {
+      if (!active) return;
+      setLiveItems(res.items);
+      setApiFallback(res.offlineFallback);
+    });
+    return () => { active = false; };
+  }, [pack]);
+
+  async function handlePermissionDecision(decision: string) {
+    setPermOpen(false);
+    if (decision === "declined") return;
+    const res = await evaluateLiveSubsidies();
+    setApiFallback(res.offlineFallback);
+    if (res.programs.length > 0) setHelperNote(`Matched ${res.programs.length} assistance program(s) privately without sharing exact income.`);
   }
 
-  const status: ViewStatus = offline ? "offline" : "default";
+  async function launchGreenLeafReserve() {
+    const outcome = await launchGreenLeafWriteWindow();
+    if (outcome.status === "completed") { setPickupCode(outcome.receipt.reservationCode); setPrintOpen(true); }
+    else if (outcome.status === "popup_blocked" || outcome.status === "unknown") setPendingAttemptId(outcome.clientAttemptId);
+  }
+
+  const status: ViewStatus = offline || apiFallback ? "offline" : "default";
   return (
     <AccessibilityModeProvider initialOrigin="carebasket">
       <CareBasketWorkspace
         status={status}
+        initialItems={liveItems}
+        helperNotice={helperNote}
+        pendingSuggestion={pendingDiff ? { id: pendingDiff.diffId, summary: pendingDiff.summary } : null}
+        onAcceptSuggestion={(id) => careBasketDiffGate.commit(id)}
+        onRejectSuggestion={(id) => careBasketDiffGate.discard(id)}
+        onPackSelected={setPack}
+        onWipeAll={() => { careBasketStore.getState().wipeAllLocalData(); setPickupCode(undefined); setHelperNote(undefined); }}
         onOpenPermission={() => setPermOpen(true)}
         onOpenPrintSheet={() => setPrintOpen(true)}
-        onOpenReserve={launchGreenLeafReserve}
+        onOpenReserve={() => { void launchGreenLeafReserve(); }}
       />
-      <PermissionPromptModal open={permOpen} onClose={() => setPermOpen(false)} />
-      <DoctorPrintSheetModal open={printOpen} status={status} requireConfirm onClose={() => setPrintOpen(false)} />
+      <PermissionPromptModal open={permOpen} onClose={(d) => { void handlePermissionDecision(d); }} />
+      <DoctorPrintSheetModal open={printOpen} status={status} requireConfirm pickupCode={pickupCode} onClose={() => setPrintOpen(false)} />
       <HoldStatusPendingModal
         open={pendingAttemptId !== null}
         attemptId={pendingAttemptId ?? undefined}

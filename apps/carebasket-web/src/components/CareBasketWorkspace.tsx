@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AppHeader, formatUsd, PrivacyShieldBadge, StatusBadge, type ViewStatus } from "@carebasket/ui-kit";
 import { DEFAULT_CARE_PACK_LINES } from "../catalog";
 import { computeTotalSavingsCents, type SavingsLine } from "../types";
@@ -8,6 +8,12 @@ export function CareBasketWorkspace(props: {
   status?: ViewStatus;
   compact?: boolean;
   initialItems?: readonly SavingsLine[];
+  helperNotice?: string;
+  pendingSuggestion?: { id: string; summary: string } | null;
+  onAcceptSuggestion?: (id: string) => void;
+  onRejectSuggestion?: (id: string) => void;
+  onPackSelected?: (packId: string) => void;
+  onWipeAll?: () => void;
   onOpenPermission: () => void;
   onOpenPrintSheet: () => void;
   onOpenReserve: () => void;
@@ -18,6 +24,7 @@ export function CareBasketWorkspace(props: {
   const [items, setItems] = useState<SavingsLine[]>([...(props.initialItems ?? DEFAULT_CARE_PACK_LINES)]);
   const [wipeConfirm, setWipeConfirm] = useState(false);
   const [suggestionApplied, setSuggestionApplied] = useState<boolean | null>(null);
+  useEffect(() => { if (props.initialItems) setItems([...props.initialItems]); }, [props.initialItems]);
   const shown = status === "empty" ? [] : items.filter((x) => !query || `${x.brand} ${x.generic}`.toLowerCase().includes(query.toLowerCase()));
   const totalSave = computeTotalSavingsCents(shown);
 
@@ -40,9 +47,9 @@ export function CareBasketWorkspace(props: {
               </div>
             )}
             <CareBasketIntake activePack={pack} query={query} wipeConfirm={wipeConfirm || status === "destructive-confirm"}
-              onSelectPack={(id) => { setPack(id); setItems([...(props.initialItems ?? DEFAULT_CARE_PACK_LINES)]); }}
+              onSelectPack={(id) => { setPack(id); props.onPackSelected?.(id); if (!props.onPackSelected) setItems([...(props.initialItems ?? DEFAULT_CARE_PACK_LINES)]); }}
               onQueryChange={setQuery} onRequestWipe={() => setWipeConfirm(true)}
-              onConfirmWipe={() => { setItems([]); setWipeConfirm(false); }} onCancelWipe={() => setWipeConfirm(false)} />
+              onConfirmWipe={() => { setItems([]); setWipeConfirm(false); props.onWipeAll?.(); }} onCancelWipe={() => setWipeConfirm(false)} />
             <section className="cb-card cb-stack" aria-live="polite" aria-busy={status === "loading"}>
               <div className="cb-inline" style={{ justifyContent: "space-between" }}>
                 <h2 className="cb-h3">3. Verified Brand → Generic Savings</h2>
@@ -68,15 +75,15 @@ export function CareBasketWorkspace(props: {
           <aside className="cb-card cb-stack" aria-label="Savings Helper">
             <div className="cb-inline" style={{ justifyContent: "space-between" }}><h2 className="cb-h3">Savings Helper</h2><StatusBadge tone="success" label="Ready to Help" /></div>
             <div className="cb-row" style={{ flexDirection: "column", alignItems: "flex-start" }}>
-              <p style={{ margin: 0 }}>I checked CivicRx public prices, GreenLeaf Pharmacy stock, and medication recall alerts — without sharing any of your personal details.</p>
+              <p style={{ margin: 0 }}>{props.helperNotice ?? "I checked CivicRx public prices, GreenLeaf Pharmacy stock, and medication recall alerts — without sharing any of your personal details."}</p>
               <StatusBadge tone="success" label="No Drug Interactions Found" />
             </div>
             <div className="cb-card cb-card-warning cb-stack" style={{ padding: 16 }}>
               <div className="cb-inline" style={{ justifyContent: "space-between" }}><strong>Suggested Update</strong><StatusBadge tone="warning" label="Review First" /></div>
-              <p className="cb-muted" style={{ color: "var(--cb-text)" }}>Switch Lipitor 20 mg → Atorvastatin 20 mg (FDA-Approved Generic). Drops monthly cost from $214.00 to $7.60 (Save $206.40/mo).</p>
+              <p className="cb-muted" style={{ color: "var(--cb-text)" }}>{props.pendingSuggestion?.summary ?? "Switch Lipitor 20 mg → Atorvastatin 20 mg (FDA-Approved Generic). Drops monthly cost from $214.00 to $7.60 (Save $206.40/mo)."}</p>
               <div className="cb-inline">
-                <button type="button" className="cb-btn cb-btn-primary" onClick={() => setSuggestionApplied(true)}>Update My List</button>
-                <button type="button" className="cb-btn cb-btn-secondary" onClick={() => setSuggestionApplied(false)}>Keep Current</button>
+                <button type="button" className="cb-btn cb-btn-primary" onClick={() => { if (props.pendingSuggestion) props.onAcceptSuggestion?.(props.pendingSuggestion.id); setSuggestionApplied(true); }}>Update My List</button>
+                <button type="button" className="cb-btn cb-btn-secondary" onClick={() => { if (props.pendingSuggestion) props.onRejectSuggestion?.(props.pendingSuggestion.id); setSuggestionApplied(false); }}>Keep Current</button>
               </div>
               {suggestionApplied !== null && <span className="cb-muted" role="status">{suggestionApplied ? "List updated with Atorvastatin 20 mg." : "Kept your current medication list."}</span>}
             </div>
