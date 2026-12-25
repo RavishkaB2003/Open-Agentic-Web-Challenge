@@ -10,14 +10,21 @@ export function CivicRxScreen(props: {
   compact?: boolean;
   items?: readonly CivicRxEntry[];
   programSummaries?: readonly string[];
+  guideInfo?: { alternatives: string[]; summary: string } | null;
+  guideAnswer?: string | null;
+  guideBusy?: boolean;
   onSelectEntry?: (id: string) => void;
   onFilterChange?: (filter: string) => void;
+  onOpenGuide?: (entry: CivicRxEntry) => void;
+  onAskGuide?: (entry: CivicRxEntry, question: string) => void;
 }) {
   const status = props.status ?? "default";
   const catalog = props.items ?? CIVICRX_VERIFIED_CATALOG;
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(catalog[0]?.id ?? "");
   const [activeFilter, setActiveFilter] = useState<string>(FILTERS[0]);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideQ, setGuideQ] = useState("");
   const rows = status === "empty" ? [] : catalog.filter((d) => !query || d.name.toLowerCase().includes(query.toLowerCase()));
   const selected = catalog.find((d) => d.id === selectedId) ?? catalog[0];
 
@@ -82,7 +89,23 @@ export function CivicRxScreen(props: {
               <div><StatusBadge tone="success" label="FDA-Approved Generic" /></div>
               <h2 className="cb-h2">{selected.name}</h2>
               <p className="cb-muted">Same active ingredient and strength as the brand medication. Estimated 30-day supply: {selected.monthly} (about {selected.savingsPct} less than brand) • Drug Class: {selected.drugClass} • Updated {selected.updated}.</p>
-              <div><button type="button" className="cb-btn cb-btn-primary">Ask CivicRx Guide</button></div>
+              <div>
+                <button type="button" className="cb-btn cb-btn-primary" onClick={() => { setGuideOpen(true); props.onOpenGuide?.(selected); }}>Ask CivicRx Guide</button>
+              </div>
+              {guideOpen && (
+                <div className="cb-stack" style={{ padding: 12, borderRadius: 12, background: "var(--cb-surface-subtle)" }}>
+                  <strong>CivicRx Public Guide</strong>
+                  <p className="cb-muted" style={{ margin: 0 }}>{props.guideInfo?.summary ?? "Public generic options and co-pay guidance for this medication."}</p>
+                  {props.guideInfo?.alternatives.map((alt) => <div key={alt} className="cb-muted">• {alt}</div>)}
+                  <div className="cb-inline">
+                    <input className="cb-input" style={{ flex: 1 }} aria-label="Ask CivicRx Guide question" placeholder="Ask about generic equivalence or assistance..." value={guideQ} onChange={(e) => setGuideQ(e.target.value)} />
+                    <button type="button" className="cb-btn cb-btn-secondary" disabled={props.guideBusy} onClick={() => { props.onAskGuide?.(selected, guideQ); setGuideQ(""); }}>
+                      {props.guideBusy ? "Asking..." : "Send"}
+                    </button>
+                  </div>
+                  {props.guideAnswer && <p style={{ margin: 0 }} role="status">{props.guideAnswer}</p>}
+                </div>
+              )}
             </aside>
           )}
         </div>
