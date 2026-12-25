@@ -9,6 +9,9 @@ export function CivicRxScreen(props: {
   status?: ViewStatus;
   compact?: boolean;
   items?: readonly CivicRxEntry[];
+  programSummaries?: readonly string[];
+  onSelectEntry?: (id: string) => void;
+  onFilterChange?: (filter: string) => void;
 }) {
   const status = props.status ?? "default";
   const catalog = props.items ?? CIVICRX_VERIFIED_CATALOG;
@@ -52,7 +55,7 @@ export function CivicRxScreen(props: {
                 </div>
               )}
               {status !== "loading" && rows.map((d) => (
-                <button key={d.id} type="button" className="cb-row" onClick={() => setSelectedId(d.id)}
+                <button key={d.id} type="button" className="cb-row" onClick={() => { setSelectedId(d.id); props.onSelectEntry?.(d.id); }}
                   style={{ width: "100%", textAlign: "left", border: selected && d.id === selected.id ? "1px solid var(--cb-action)" : "1px solid transparent", cursor: "pointer" }}>
                   <div><strong>{d.name}</strong><div className="cb-muted">FDA-Approved Generic • Drug Class: {d.drugClass}</div></div>
                   <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{d.unitPrice} ({d.monthly})</strong>
@@ -64,10 +67,14 @@ export function CivicRxScreen(props: {
               <div className="cb-inline">
                 {FILTERS.map((f) => (
                   <button key={f} type="button" className={`cb-btn ${activeFilter === f ? "cb-btn-primary" : "cb-btn-secondary"}`}
-                    onClick={() => setActiveFilter(f)}>{f}</button>
+                    onClick={() => { setActiveFilter(f); props.onFilterChange?.(f); }}>{f}</button>
                 ))}
               </div>
-              <p style={{ margin: 0 }}>• Medicare Extra Help (2026) — Caps generic co-pays at $4.90/mo or less for qualifying Part D members<br />• Merck Helps Patient Assistance (Januvia 100 mg) — $0.00/mo free medication for qualifying uninsured households</p>
+              {props.programSummaries && props.programSummaries.length > 0 ? (
+                <p style={{ margin: 0 }}>{props.programSummaries.map((s) => `• ${s}`).join("  ")}</p>
+              ) : (
+                <p style={{ margin: 0 }}>• Medicare Extra Help (2026) — Caps generic co-pays at $4.90/mo or less for qualifying Part D members<br />• Merck Helps Patient Assistance (Januvia 100 mg) — $0.00/mo free medication for qualifying uninsured households</p>
+              )}
             </section>
           </div>
           {selected && (
