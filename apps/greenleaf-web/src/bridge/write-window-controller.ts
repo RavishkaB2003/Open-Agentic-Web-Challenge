@@ -1,9 +1,10 @@
 import { UuidV4Schema } from "@carebasket/contracts/common";
 import type { ReservationReceiptDto } from "@carebasket/contracts/pharmacy";
+import { ALLOWED_WRITE_CALLER_ORIGINS, resolveAllowedWriteCallerOrigins } from "./allowed-origins.ts";
 import type { QuoteSnapshot, WriteWindowClient } from "./write-window-client.ts";
 import type { WriteWindowView, WriteWindowViewCallbacks } from "./write-window-view.ts";
 
-export const ALLOWED_WRITE_CALLER_ORIGINS = ["http://localhost:5173"] as const;
+export { ALLOWED_WRITE_CALLER_ORIGINS, resolveAllowedWriteCallerOrigins };
 export interface TopLevelWindowLike {
   top: unknown; self: unknown; location: { origin: string };
   opener?: { postMessage: (msg: unknown, targetOrigin: string) => void } | null;

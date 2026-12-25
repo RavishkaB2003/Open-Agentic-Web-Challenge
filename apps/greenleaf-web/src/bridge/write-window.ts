@@ -6,12 +6,13 @@ import {
   ALLOWED_WRITE_CALLER_ORIGINS,
   assertTopLevelContext,
   isAllowedCallerOrigin,
+  resolveAllowedWriteCallerOrigins,
   WriteWindowController,
   type TopLevelWindowLike,
   type WriteWindowSessionOutcome,
 } from "./write-window-controller.ts";
 
-export { ALLOWED_WRITE_CALLER_ORIGINS, assertTopLevelContext, isAllowedCallerOrigin, WriteWindowController };
+export { ALLOWED_WRITE_CALLER_ORIGINS, assertTopLevelContext, isAllowedCallerOrigin, resolveAllowedWriteCallerOrigins, WriteWindowController };
 
 function resolveDefaultApiBase(fallbackOrigin: string): string {
   const envUrl = typeof import.meta !== "undefined" && import.meta.env && typeof import.meta.env.VITE_API_BASE_URL === "string"

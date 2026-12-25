@@ -1,10 +1,11 @@
 import { StoreBridgeRegistry } from "@carebasket/runtime-bridge/action-adapter";
+import { ALLOWED_WRITE_CALLER_ORIGINS } from "./allowed-origins.ts";
 
 interface GreenLeafReadableStore {
   inventoryByRxcui: Record<string, { rxcui: string; displayName: string; availableUnits: number; unitNadacCents: number; version: number }>;
 }
 
-export const ALLOWED_WRITE_CALLER_ORIGINS = ["http://localhost:5173"] as const;
+export { ALLOWED_WRITE_CALLER_ORIGINS };
 
 export const GREENLEAF_BRIDGE_ACTIONS = {
   check_stock_and_price: {
