@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { findMissingFullStackKeys, loadLocalEnv, parseDotEnv } from "../load-local-env.mjs";
+import { buildChildEnv, resolveNpmSpawn } from "../dev-multi-origin.mjs";
 
 test("parseDotEnv handles quotes, comments, and CRLF cleanly", () => {
   const parsed = parseDotEnv('# comment\r\nPORT=8787\r\nMONGODB_URI="mongodb+srv://user:pass@cluster.test/cb"\r\nEMPTY=\r\n');
@@ -30,4 +31,19 @@ test("findMissingFullStackKeys returns only key names when required .env entries
   assert.ok(missing.includes("OTARI_API_KEY"));
   assert.ok(missing.includes("BACKUP_LLM_API_KEY"));
   assert.ok(!missing.includes("MONGODB_URI"));
+});
+
+test("buildChildEnv strips backend secrets from Vite children and resolveNpmSpawn avoids Windows EINVAL", () => {
+  const full = { MONGODB_URI: "mongodb+srv://secret", OTARI_API_KEY: "sk-1", DEMO_PHARMACIST_TOKEN: "tok", VITE_API_BASE_URL: "http://127.0.0.1:4000", PATH: "x" };
+  const viteEnv = buildChildEnv("dev:carebasket", full);
+  assert.equal(viteEnv.MONGODB_URI, undefined);
+  assert.equal(viteEnv.OTARI_API_KEY, undefined);
+  assert.equal(viteEnv.DEMO_PHARMACIST_TOKEN, undefined);
+  assert.equal(viteEnv.VITE_API_BASE_URL, "http://127.0.0.1:4000");
+  assert.equal(buildChildEnv("dev:api", full).MONGODB_URI, "mongodb+srv://secret");
+
+  const withExec = resolveNpmSpawn("dev:api", { npm_execpath: "C:/node/npm-cli.js" }, "win32", "C:/node/node.exe");
+  assert.deepEqual(withExec, { command: "C:/node/node.exe", args: ["C:/node/npm-cli.js", "run", "dev:api"], shell: false });
+  const winFallback = resolveNpmSpawn("dev:api", {}, "win32", "C:/node/node.exe");
+  assert.deepEqual(winFallback, { command: "npm.cmd", args: ["run", "dev:api"], shell: true });
 });
