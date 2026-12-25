@@ -16,6 +16,7 @@
     "verify:headers": "node scripts/verify-headers.mjs",
     "verify:agent-networks": "node scripts/build-all-networks.mjs --check && node --experimental-strip-types --test scripts/verify-spec-s6.mjs",
     "build:networks": "node scripts/build-all-networks.mjs",
+    "build:networks:prod": "node scripts/build-all-networks.mjs --require-https",
     "verify:e2e": "playwright test --config tests/e2e/playwright.config.mjs",
     "dev:all": "node scripts/dev-multi-origin.mjs",
     "dev:carebasket": "npm run dev --workspace=@carebasket/carebasket-web",

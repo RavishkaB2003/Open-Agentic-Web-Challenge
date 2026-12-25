@@ -53,7 +53,15 @@ export function createAgenticViteConfig({ rootDir, host, port, reactPlugin, extr
     devMap[`/${entryName}.js`] = `/${relSrc.replace(/^\/+/, "")}`;
   }
   const cacheDir = path.resolve(rootDir, "..", "..", ".agentic-dev-cache", path.basename(rootDir));
+  const define = {};
+  const cbOrigin = process.env.VITE_CAREBASKET_ORIGIN || process.env.CAREBASKET_ORIGIN;
+  const glOrigin = process.env.VITE_GREENLEAF_URL || process.env.GREENLEAF_ORIGIN;
+  const reqHttps = process.env.VITE_REQUIRE_HTTPS || process.env.REQUIRE_HTTPS_ORIGINS;
+  if (cbOrigin) define["import.meta.env.VITE_CAREBASKET_ORIGIN"] = JSON.stringify(cbOrigin);
+  if (glOrigin) define["import.meta.env.VITE_GREENLEAF_URL"] = JSON.stringify(glOrigin);
+  if (reqHttps) define["import.meta.env.VITE_REQUIRE_HTTPS"] = JSON.stringify(reqHttps);
   return {
+    define: Object.keys(define).length ? define : undefined,
     plugins: [reactPlugin, createDevEntryRewritePlugin(devMap, cacheDir)],
     optimizeDeps: { exclude: [...WORKSPACE_EXCLUDES] },
     build: { outDir: "dist", emptyOutDir: true, rollupOptions: { preserveEntrySignatures: "strict", input, output: { entryFileNames: computeEntryFileName } } },
