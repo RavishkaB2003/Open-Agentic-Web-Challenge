@@ -1,6 +1,10 @@
 import type { DrugCatalogItemDto } from "@carebasket/contracts/drugs";
-import { CANONICAL_LLM_MODEL } from "@carebasket/contracts/llm";
+import type { LlmChatCompletionRequest } from "@carebasket/contracts/llm";
+import { evaluateEgressPayload } from "@carebasket/privacy-firewall";
+import { readOpenAiSseStream } from "@carebasket/runtime-bridge/sse-reader";
 import { getCivicRxApiBase } from "./civicrx-live.ts";
+
+const LLM_MODEL: LlmChatCompletionRequest["model"] = "alibaba/qwen3.8-flash";
 
 export interface CivicRxGuideInfo {
   alternatives: string[];
@@ -9,16 +13,17 @@ export interface CivicRxGuideInfo {
 
 export async function fetchCivicRxEquivalenceLive(
   id: string,
-  opts: { apiBase?: string; fetchImpl?: typeof globalThis.fetch } = {},
-): Promise<CivicRxGuideInfo> {
+  opts: { apiBase?: string; signal?: AbortSignal; fetchImpl?: typeof globalThis.fetch } = {},
+): Promise<CivicRxGuideInfo | null> {
   const apiBase = opts.apiBase ?? getCivicRxApiBase();
   if (!apiBase || !/^\d{2,12}$/.test(id)) {
     return { alternatives: [], summary: "Showing verified public generic guidance for this medication." };
   }
   try {
-    const res = await (opts.fetchImpl ?? globalThis.fetch)(`${apiBase}/api/civicrx/drugs/${encodeURIComponent(id)}/generics`, {
-      headers: { accept: "application/json" },
-    });
+    const res = await (opts.fetchImpl ?? globalThis.fetch)(
+      `${apiBase}/api/civicrx/drugs/${encodeURIComponent(id)}/equivalence`,
+      { headers: { accept: "application/json" }, signal: opts.signal },
+    );
     if (!res.ok) return { alternatives: [], summary: "Unable to load live generic alternatives right now." };
     const data = (await res.json()) as { alternatives?: DrugCatalogItemDto[] };
     const alts = Array.isArray(data.alternatives)
@@ -28,7 +33,8 @@ export async function fetchCivicRxEquivalenceLive(
       alternatives: alts,
       summary: alts.length > 0 ? `Found ${alts.length} therapeutically equivalent option(s) in the public catalog.` : "No additional generic alternatives listed.",
     };
-  } catch {
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") return null;
     return { alternatives: [], summary: "Unable to reach CivicRx catalog right now." };
   }
 }
@@ -37,10 +43,14 @@ export async function askCivicRxGuideLive(
   drugName: string,
   question: string,
   opts: { apiBase?: string; signal?: AbortSignal; fetchImpl?: typeof globalThis.fetch } = {},
-): Promise<string> {
+): Promise<string | null> {
   const apiBase = opts.apiBase ?? getCivicRxApiBase();
   const q = question.trim();
   if (!q) return "Type a question about this medication first.";
+  const decision = evaluateEgressPayload(q, {}, { enforceLengthCap: false });
+  if (!decision.allowed) {
+    return "Personal Info Protected: remove phone numbers, emails, names, exact income, or household details before asking the public guide.";
+  }
   if (!apiBase) return "Live CivicRx Guide is offline — verified public pricing is shown above.";
   try {
     const res = await (opts.fetchImpl ?? globalThis.fetch)(`${apiBase}/api/llm/v1/chat/completions`, {
@@ -48,7 +58,7 @@ export async function askCivicRxGuideLive(
       headers: { "content-type": "application/json", accept: "text/event-stream" },
       signal: opts.signal,
       body: JSON.stringify({
-        model: CANONICAL_LLM_MODEL,
+        model: LLM_MODEL,
         stream: true,
         max_tokens: 350,
         messages: [
@@ -58,25 +68,11 @@ export async function askCivicRxGuideLive(
       }),
     });
     if (!res.ok || !res.body) return "CivicRx Guide is temporarily busy. Please try again shortly.";
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = ""; let out = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const lines = buf.split(/\r?\n/);
-      buf = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const p = line.slice(5).trim();
-        if (!p || p === "[DONE]") continue;
-        try {
-          const d = (JSON.parse(p) as { choices?: Array<{ delta?: { content?: string } }> }).choices?.[0]?.delta?.content;
-          if (typeof d === "string") out += d;
-        } catch { /* ignore */ }
-      }
-    }
-    return out.trim() || "No guidance returned — try rephrasing your question.";
-  } catch { return "Unable to reach CivicRx Guide right now."; }
+    const { text, interrupted } = await readOpenAiSseStream(res.body);
+    if (interrupted) return text ? `${text} (Connection interrupted — try asking again.)` : "Connection interrupted — please try asking again.";
+    return text || "No guidance returned — try rephrasing your question.";
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") return null;
+    return "Unable to reach CivicRx Guide right now.";
+  }
 }

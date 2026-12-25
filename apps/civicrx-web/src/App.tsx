@@ -16,6 +16,8 @@ export function App() {
   const [apiFallback, setApiFallback] = useState(false);
   const mountedRef = useRef(true);
   const filterSeqRef = useRef(0);
+  const guideAbortRef = useRef<AbortController | null>(null);
+  const askAbortRef = useRef<AbortController | null>(null);
 
   function loadPrograms(filterLabel: string) {
     const seq = ++filterSeqRef.current;
@@ -35,18 +37,35 @@ export function App() {
       setApiFallback(res.offlineFallback);
       loadPrograms("150%–250% Poverty Level");
     });
-    return () => { mountedRef.current = false; destroyed = true; engine?.destroy?.(); };
+    return () => {
+      mountedRef.current = false;
+      destroyed = true;
+      guideAbortRef.current?.abort();
+      askAbortRef.current?.abort();
+      engine?.destroy?.();
+    };
   }, []);
 
   async function handleOpenGuide(entry: CivicRxEntry) {
+    guideAbortRef.current?.abort();
+    askAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    guideAbortRef.current = ctrl;
+    setGuideBusy(false);
     setGuideAnswer(null);
-    const info = await fetchCivicRxEquivalenceLive(entry.id);
-    if (mountedRef.current) setGuideInfo(info);
+    const info = await fetchCivicRxEquivalenceLive(entry.id, { signal: ctrl.signal });
+    if (mountedRef.current && guideAbortRef.current === ctrl && info) setGuideInfo(info);
   }
   async function handleAskGuide(entry: CivicRxEntry, question: string) {
+    askAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    askAbortRef.current = ctrl;
     setGuideBusy(true);
-    const ans = await askCivicRxGuideLive(entry.name, question);
-    if (mountedRef.current) { setGuideAnswer(ans); setGuideBusy(false); }
+    const ans = await askCivicRxGuideLive(entry.name, question, { signal: ctrl.signal });
+    if (mountedRef.current && askAbortRef.current === ctrl) {
+      setGuideBusy(false);
+      if (ans !== null) setGuideAnswer(ans);
+    }
   }
 
   const status: ViewStatus = !online || apiFallback ? "offline" : "default";
@@ -59,7 +78,14 @@ export function App() {
         guideInfo={guideInfo}
         guideAnswer={guideAnswer}
         guideBusy={guideBusy}
-        onSelectEntry={(id) => { selectCivicRxEntry(id); setGuideInfo(null); setGuideAnswer(null); }}
+        onSelectEntry={(id) => {
+          selectCivicRxEntry(id);
+          guideAbortRef.current?.abort();
+          askAbortRef.current?.abort();
+          setGuideBusy(false);
+          setGuideInfo(null);
+          setGuideAnswer(null);
+        }}
         onFilterChange={loadPrograms}
         onOpenGuide={(e) => { void handleOpenGuide(e); }}
         onAskGuide={(e, q) => { void handleAskGuide(e, q); }}
