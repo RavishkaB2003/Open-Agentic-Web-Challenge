@@ -15,7 +15,10 @@ export function DoctorPrintSheetModal(props: {
 }) {
   const [confirmed, setConfirmed] = useState(!props.requireConfirm);
   const [receiptChecked, setReceiptChecked] = useState(false);
-  useEffect(() => { setConfirmed(!props.requireConfirm); }, [props.requireConfirm, props.status]);
+  useEffect(() => {
+    setConfirmed(!props.requireConfirm);
+    setReceiptChecked(false);
+  }, [props.open, props.requireConfirm, props.status]);
   useEscapeClose(props.open, props.onClose);
   if (!props.open) return null;
   const activeItems = props.items && props.items.length > 0 ? props.items : DEFAULT_CARE_PACK_LINES;

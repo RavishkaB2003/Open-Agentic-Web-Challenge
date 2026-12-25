@@ -72,7 +72,7 @@ test("ISO-01 expands canonical allergy enum tags and blocks labeled patient name
     assert.equal(res.allowed, false, `Expected blocked: ${prompt}`);
     assert.ok(res.reasons.includes("SLY_ALLERGY"));
   }
-  const nameRes = evaluateEgressPayload("Patient Name: John Doe asking about Lipitor", {}, { enforceLengthCap: false });
+  const nameRes = evaluateEgressPayload("Patient Name: Evelyn Carter asking about Lipitor", {}, { enforceLengthCap: false });
   assert.equal(nameRes.allowed, false);
   assert.ok(nameRes.reasons.includes("PATIENT_NAME"));
   const hhRes = evaluateEgressPayload("My household has 3 people, do we qualify?", {}, { enforceLengthCap: false });

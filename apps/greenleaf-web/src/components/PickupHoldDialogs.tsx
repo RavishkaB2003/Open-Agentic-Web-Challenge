@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { formatUsd, useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
 import { submitPickupHoldRequest, type HoldOutcome, type ShelfItem } from "../api";
 import {
@@ -21,6 +21,14 @@ export function PickupHoldDialogs(props: {
   const [claimCode, setClaimCode] = useState(props.initialClaimCode ?? "");
   const [lockedTotalCents, setLockedTotalCents] = useState<number | undefined>(undefined);
   const [submitNotice, setSubmitNotice] = useState<{ tone: "danger" | "warning"; message: string } | null>(null);
+  useEffect(() => {
+    if (props.modal === "confirm" || props.modal === "none") {
+      setPin("");
+      setShowPin(false);
+      setSubmitNotice(null);
+      if (props.modal === "confirm") setLockedTotalCents(undefined);
+    }
+  }, [props.modal, props.selectedItem?.id]);
   useEscapeClose(props.modal !== "none", () => props.onChangeModal("none"));
   if (props.modal === "none") return null;
 
