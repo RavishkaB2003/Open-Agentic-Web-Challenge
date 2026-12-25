@@ -8,17 +8,22 @@ export async function startServer(rawEnv: Record<string, string | undefined> = p
   const env = parseEnvConfig(rawEnv);
   const mongoClient = new MongoClient(env.MONGODB_URI, CANONICAL_MONGO_CLIENT_OPTIONS);
   await mongoClient.connect();
-  const hello = await mongoClient.db(env.MONGODB_DB).admin().command({ hello: 1 });
-  if (!hello.setName && hello.msg !== "isdbgrid") {
-    await mongoClient.close();
-    throw new Error("MongoDB replica set required (use MongoDB Atlas M0 or local mongod --replSet rs0 for transactions)");
+  let container: ReturnType<typeof ApiContainer.create>;
+  try {
+    const hello = await mongoClient.db(env.MONGODB_DB).admin().command({ hello: 1 });
+    if (!hello.setName && hello.msg !== "isdbgrid") {
+      throw new Error("MongoDB replica set required (use MongoDB Atlas M0 or local mongod --replSet rs0 for transactions)");
+    }
+    const seededDrugs = await mongoClient.db(env.MONGODB_DB).collection(DRUGS_NADAC_COLLECTION).countDocuments();
+    if (seededDrugs < 44) {
+      process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: "warn", event: "catalog_unseeded", seededDrugs, hint: "Run npm run db:seed before testing" })}\n`);
+    }
+    container = ApiContainer.create(env, mongoClient);
+    await container.sweeper.start(60_000);
+  } catch (err) {
+    await mongoClient.close().catch(() => undefined);
+    throw err;
   }
-  const seededDrugs = await mongoClient.db(env.MONGODB_DB).collection(DRUGS_NADAC_COLLECTION).countDocuments();
-  if (seededDrugs < 44) {
-    process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: "warn", event: "catalog_unseeded", seededDrugs, hint: "Run npm run db:seed before testing" })}\n`);
-  }
-  const container = ApiContainer.create(env, mongoClient);
-  await container.sweeper.start(60_000);
 
   const server = await new Promise<ReturnType<typeof container.app.listen>>((resolve) => {
     const s = container.app.listen(env.PORT, () => resolve(s));
@@ -44,8 +49,10 @@ export async function startServer(rawEnv: Record<string, string | undefined> = p
 const isDirectRun = typeof process !== "undefined" && process.argv[1]?.endsWith("main.ts");
 if (isDirectRun) {
   startServer().catch((err: unknown) => {
-    const message = err instanceof Error ? err.name : "StartupError";
-    process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: "error", event: "api_startup_failed", errorCode: message })}\n`);
+    const errorCode = err instanceof Error && err.message.includes("replica set")
+      ? "REPLICA_SET_REQUIRED"
+      : (err instanceof Error ? err.name : "StartupError");
+    process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: "error", event: "api_startup_failed", errorCode })}\n`);
     process.exit(1);
   });
 }
