@@ -39,10 +39,12 @@ export function mapDrugDtoToSavingsLine(dto: DrugCatalogItemDto): SavingsLine {
   };
 }
 
+let packFetchSeq = 0;
 export async function fetchCarePackSavings(
   packId: string,
   opts: { query?: string; apiBase?: string; fetchImpl?: typeof globalThis.fetch } = {},
 ): Promise<{ items: SavingsLine[]; offlineFallback: boolean }> {
+  const seq = ++packFetchSeq;
   const apiBase = opts.apiBase ?? getCareBasketApiBase();
   if (!apiBase) return { items: [...DEFAULT_CARE_PACK_LINES], offlineFallback: false };
   const params = new URLSearchParams({ limit: "12" });
@@ -55,7 +57,7 @@ export async function fetchCarePackSavings(
     if (!res.ok) return { items: [...DEFAULT_CARE_PACK_LINES], offlineFallback: true };
     const data = (await res.json()) as { items?: DrugCatalogItemDto[] };
     const dtos = Array.isArray(data.items) ? data.items : [];
-    if (dtos.length > 0) careBasketStore.getState().setBasketItems(dtos.slice(0, 6).map((d) => ({ rxcui: d.rxcui, quantity: d.defaultQty })));
+    if (seq === packFetchSeq && dtos.length > 0) careBasketStore.getState().setBasketItems(dtos.slice(0, 6).map((d) => ({ rxcui: d.rxcui, quantity: d.defaultQty })));
     const mapped = dtos.map(mapDrugDtoToSavingsLine);
     return { items: mapped.length ? mapped : [...DEFAULT_CARE_PACK_LINES], offlineFallback: false };
   } catch { return { items: [...DEFAULT_CARE_PACK_LINES], offlineFallback: true }; }
@@ -82,6 +84,7 @@ export async function evaluateLiveSubsidies(
 }
 
 const sharedLauncher = new WriteWindowLauncher(careBasketStore);
+export function disposeGreenLeafLauncher(): void { sharedLauncher.dispose(); }
 export async function launchGreenLeafWriteWindow(opts: { launcher?: WriteWindowLauncher; greenleafOrigin?: string } = {}): Promise<WriteWindowOutcome> {
   const state = careBasketStore.getState();
   const items = state.basketItems.length > 0 ? state.basketItems : DEFAULT_RESERVE_ITEMS;

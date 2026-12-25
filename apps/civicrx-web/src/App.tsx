@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
 import { bootCivicRxSite } from "./agent/site";
 import { CIVICRX_VERIFIED_CATALOG, type CivicRxEntry } from "./catalog";
@@ -10,19 +10,28 @@ export function App() {
   const [items, setItems] = useState<readonly CivicRxEntry[]>(CIVICRX_VERIFIED_CATALOG);
   const [programs, setPrograms] = useState<readonly string[]>([]);
   const [apiFallback, setApiFallback] = useState(false);
+  const mountedRef = useRef(true);
+  const filterSeqRef = useRef(0);
+
+  function loadPrograms(filterLabel: string) {
+    const seq = ++filterSeqRef.current;
+    void evaluateCivicRxProgramsLive(filterLabel).then((p) => {
+      if (mountedRef.current && seq === filterSeqRef.current) setPrograms(p);
+    });
+  }
 
   useEffect(() => {
+    mountedRef.current = true;
     let destroyed = false;
     let engine: { destroy?: () => void } | null = null;
     bootCivicRxSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
-    let active = true;
     fetchCivicRxCatalogLive().then((res) => {
-      if (!active) return;
+      if (!mountedRef.current) return;
       setItems(res.items);
       setApiFallback(res.offlineFallback);
-      void evaluateCivicRxProgramsLive("150%–250% Poverty Level").then((p) => { if (active) setPrograms(p); });
+      loadPrograms("150%–250% Poverty Level");
     });
-    return () => { active = false; destroyed = true; engine?.destroy?.(); };
+    return () => { mountedRef.current = false; destroyed = true; engine?.destroy?.(); };
   }, []);
 
   const status: ViewStatus = !online || apiFallback ? "offline" : "default";
@@ -33,7 +42,7 @@ export function App() {
         items={items}
         programSummaries={programs}
         onSelectEntry={selectCivicRxEntry}
-        onFilterChange={(f) => { void evaluateCivicRxProgramsLive(f).then(setPrograms); }}
+        onFilterChange={loadPrograms}
       />
     </AccessibilityModeProvider>
   );

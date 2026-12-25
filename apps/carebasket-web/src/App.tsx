@@ -3,7 +3,7 @@ import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@ca
 import { bootCareBasketSite } from "./agent/site";
 import { careBasketDiffGate } from "./agent/site-actions";
 import { careBasketStore } from "./store/carebasket.store";
-import { evaluateLiveSubsidies, fetchCarePackSavings, launchGreenLeafWriteWindow } from "./store/carebasket-live";
+import { disposeGreenLeafLauncher, evaluateLiveSubsidies, fetchCarePackSavings, launchGreenLeafWriteWindow } from "./store/carebasket-live";
 import { CareBasketWorkspace } from "./components/CareBasketWorkspace";
 import { DoctorPrintSheetModal } from "./components/DoctorPrintSheetModal";
 import { HoldStatusPendingModal } from "./components/HoldStatusPendingModal";
@@ -13,6 +13,7 @@ import type { SavingsLine } from "./types";
 export function App() {
   const offline = !useOnlineStatus();
   const [pack, setPack] = useState("diabetes");
+  const [packReloadKey, setPackReloadKey] = useState(0);
   const [liveItems, setLiveItems] = useState<SavingsLine[] | undefined>(undefined);
   const [apiFallback, setApiFallback] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
@@ -30,7 +31,7 @@ export function App() {
     let destroyed = false;
     let engine: { destroy?: () => void } | null = null;
     bootCareBasketSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
-    return () => { destroyed = true; unsub(); engine?.destroy?.(); };
+    return () => { destroyed = true; unsub(); disposeGreenLeafLauncher(); engine?.destroy?.(); };
   }, []);
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export function App() {
       setApiFallback(res.offlineFallback);
     });
     return () => { active = false; };
-  }, [pack]);
+  }, [pack, packReloadKey]);
 
   async function handlePermissionDecision(decision: string) {
     setPermOpen(false);
@@ -52,9 +53,13 @@ export function App() {
   }
 
   async function launchGreenLeafReserve() {
-    const outcome = await launchGreenLeafWriteWindow();
-    if (outcome.status === "completed") { setPickupCode(outcome.receipt.reservationCode); setPrintOpen(true); }
-    else if (outcome.status === "popup_blocked" || outcome.status === "unknown") setPendingAttemptId(outcome.clientAttemptId);
+    try {
+      const outcome = await launchGreenLeafWriteWindow();
+      if (outcome.status === "completed") { setPickupCode(outcome.receipt.reservationCode); setPrintOpen(true); }
+      else if (outcome.status === "popup_blocked" || outcome.status === "unknown") setPendingAttemptId(outcome.clientAttemptId);
+    } catch {
+      setHelperNote("Unable to open GreenLeaf Pharmacy right now. Please check your popup settings and try again.");
+    }
   }
 
   const status: ViewStatus = offline || apiFallback ? "offline" : "default";
@@ -67,7 +72,7 @@ export function App() {
         pendingSuggestion={pendingDiff ? { id: pendingDiff.diffId, summary: pendingDiff.summary } : null}
         onAcceptSuggestion={(id) => careBasketDiffGate.commit(id)}
         onRejectSuggestion={(id) => careBasketDiffGate.discard(id)}
-        onPackSelected={setPack}
+        onPackSelected={(id) => { setPack(id); setPackReloadKey((k) => k + 1); }}
         onWipeAll={() => { careBasketStore.getState().wipeAllLocalData(); setPickupCode(undefined); setHelperNote(undefined); }}
         onOpenPermission={() => setPermOpen(true)}
         onOpenPrintSheet={() => setPrintOpen(true)}
