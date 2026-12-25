@@ -6,11 +6,12 @@ import { PickupHoldDialogs, type GreenLeafModal } from "./PickupHoldDialogs";
 export function GreenLeafCustomer(props: {
   status?: ViewStatus; compact?: boolean; initialModal?: GreenLeafModal;
   items?: readonly ShelfItem[]; attemptId?: string; initialClaimCode?: string;
-  onSubmitHold?: (input: { pin: string; attemptId: string }) => Promise<HoldOutcome>;
+  onSubmitHold?: (input: { itemId?: string; pin: string; attemptId: string }) => Promise<HoldOutcome>;
 }) {
   const status = props.status ?? "default";
   const shelf = props.items ?? GREENLEAF_SHELF;
   const [modal, setModal] = useState<GreenLeafModal>(props.initialModal ?? "none");
+  const [selectedItem, setSelectedItem] = useState<ShelfItem | undefined>(shelf[0]);
   const activeModal = status === "error" && modal === "confirm" ? "stock-updated" : modal;
 
   return (
@@ -37,7 +38,7 @@ export function GreenLeafCustomer(props: {
                   </div>
                   <div className="cb-inline">
                     <strong className="cb-num" style={{ color: "var(--cb-action-text)" }}>{formatUsd(s.totalCents)}</strong>
-                    <button type="button" className="cb-btn cb-btn-primary" disabled={status === "offline"} onClick={() => setModal("confirm")}>Reserve Pickup</button>
+                    <button type="button" className="cb-btn cb-btn-primary" disabled={status === "offline"} onClick={() => { setSelectedItem(s); setModal("confirm"); }}>Reserve Pickup</button>
                   </div>
                 </div>
               ))}
@@ -50,7 +51,7 @@ export function GreenLeafCustomer(props: {
           </aside>
         </div>
       </main>
-      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} attemptId={props.attemptId} initialClaimCode={props.initialClaimCode} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
+      <PickupHoldDialogs modal={activeModal} status={status} offline={status === "offline"} selectedItem={selectedItem ?? shelf[0]} attemptId={props.attemptId} initialClaimCode={props.initialClaimCode} onSubmitHold={props.onSubmitHold} onChangeModal={setModal} />
     </div>
   );
 }

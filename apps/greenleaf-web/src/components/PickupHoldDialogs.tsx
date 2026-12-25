@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
-import { submitPickupHoldRequest, type HoldOutcome } from "../api";
+import { formatUsd, useEscapeClose, type ViewStatus } from "@carebasket/ui-kit";
+import { submitPickupHoldRequest, type HoldOutcome, type ShelfItem } from "../api";
 import {
   PickupHoldBlockedNotice,
   PickupHoldEmptyNotice,
@@ -11,8 +11,8 @@ import {
 export type GreenLeafModal = "none" | "confirm" | "receipt" | "stock-updated";
 
 export function PickupHoldDialogs(props: {
-  modal: GreenLeafModal; status?: ViewStatus; offline?: boolean; attemptId?: string; initialClaimCode?: string;
-  onSubmitHold?: (input: { pin: string; attemptId: string }) => Promise<HoldOutcome>;
+  modal: GreenLeafModal; status?: ViewStatus; offline?: boolean; selectedItem?: ShelfItem; attemptId?: string; initialClaimCode?: string;
+  onSubmitHold?: (input: { itemId?: string; pin: string; attemptId: string }) => Promise<HoldOutcome>;
   onChangeModal: (next: GreenLeafModal) => void;
 }) {
   const [pin, setPin] = useState("");
@@ -43,7 +43,8 @@ export function PickupHoldDialogs(props: {
     setSubmitNotice(null);
     try {
       const runner = props.onSubmitHold ?? submitPickupHoldRequest;
-      const out = await runner({ pin, attemptId: props.attemptId ?? `att-${Date.now()}` });
+      const attemptId = props.attemptId ?? (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `att-${Date.now()}`);
+      const out = await runner({ itemId: props.selectedItem?.id, pin, attemptId });
       if (out.kind === "stock_updated") props.onChangeModal("stock-updated");
       else if (out.kind === "confirmed") { setClaimCode(out.code); props.onChangeModal("receipt"); }
       else if (out.kind === "pending_202") setSubmitNotice({ tone: "warning", message: out.message });
@@ -61,8 +62,17 @@ export function PickupHoldDialogs(props: {
         <div className="cb-card cb-card-privacy" style={{ padding: "10px 14px" }}>Direct on GreenLeaf Pharmacy — your 4-digit PIN stays private.</div>
         <h2 className="cb-h2">Confirm Your Pickup Hold</h2>
         <div className="cb-row" style={{ flexDirection: "column", alignItems: "flex-start" }}>
-          <div>• Atorvastatin 20 mg (30 tablets) — $3.60 wholesale + $4.00 fee = $7.60<br />• Metformin ER 500 mg (60 tablets) — $4.20 wholesale + $4.00 fee = $8.20</div>
-          <strong style={{ color: "var(--cb-action-text)" }}>Total at Pickup: $15.80 (Held for 24 Hours)</strong>
+          {props.selectedItem ? (
+            <>
+              <div>• {props.selectedItem.name} — {formatUsd(props.selectedItem.wholesaleCents)} wholesale + {formatUsd(props.selectedItem.feeCents)} fee = {formatUsd(props.selectedItem.totalCents)}</div>
+              <strong style={{ color: "var(--cb-action-text)" }}>Total at Pickup: {formatUsd(props.selectedItem.totalCents)} (Held for 24 Hours)</strong>
+            </>
+          ) : (
+            <>
+              <div>• Atorvastatin 20 mg (30 tablets) — $3.60 wholesale + $4.00 fee = $7.60<br />• Metformin ER 500 mg (60 tablets) — $4.20 wholesale + $4.00 fee = $8.20</div>
+              <strong style={{ color: "var(--cb-action-text)" }}>Total at Pickup: $15.80 (Held for 24 Hours)</strong>
+            </>
+          )}
         </div>
         {props.offline && <p className="cb-muted" role="status">You are offline — reconnect to confirm your pickup hold.</p>}
         {submitNotice && (
