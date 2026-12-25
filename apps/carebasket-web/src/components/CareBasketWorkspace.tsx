@@ -9,7 +9,12 @@ export function CareBasketWorkspace(props: {
   compact?: boolean;
   initialItems?: readonly SavingsLine[];
   helperNotice?: string;
+  chatReply?: string | null;
+  chatBusy?: boolean;
+  firewallBlockedMsg?: string | null;
   pendingSuggestion?: { id: string; summary: string } | null;
+  onAskQuestion?: (question: string) => void;
+  onStopQuestion?: () => void;
   onAcceptSuggestion?: (id: string) => void;
   onRejectSuggestion?: (id: string) => void;
   onPackSelected?: (packId: string) => void;
@@ -21,12 +26,19 @@ export function CareBasketWorkspace(props: {
   const status = props.status ?? "default";
   const [pack, setPack] = useState("diabetes");
   const [query, setQuery] = useState("");
+  const [chatInput, setChatInput] = useState("");
   const [items, setItems] = useState<SavingsLine[]>([...(props.initialItems ?? DEFAULT_CARE_PACK_LINES)]);
   const [wipeConfirm, setWipeConfirm] = useState(false);
   const [suggestionApplied, setSuggestionApplied] = useState<boolean | null>(null);
   useEffect(() => { if (props.initialItems) setItems([...props.initialItems]); }, [props.initialItems]);
   const shown = status === "empty" ? [] : items.filter((x) => !query || `${x.brand} ${x.generic}`.toLowerCase().includes(query.toLowerCase()));
   const totalSave = computeTotalSavingsCents(shown);
+
+  function submitChat() {
+    if (props.chatBusy) { props.onStopQuestion?.(); return; }
+    if (props.onAskQuestion) { props.onAskQuestion(chatInput); setChatInput(""); }
+    else props.onOpenPermission();
+  }
 
   return (
     <div>
@@ -40,10 +52,10 @@ export function CareBasketWorkspace(props: {
               <div><PrivacyShieldBadge /></div>
             </section>
             {status === "offline" && <div className="cb-card cb-card-warning" role="status"><StatusBadge tone="warning" label="Working Offline — Using Verified Public Price Guide" /></div>}
-            {status === "permission-denied" && (
+            {(status === "permission-denied" || props.firewallBlockedMsg) && (
               <div className="cb-card cb-card-danger cb-stack" role="alert">
                 <StatusBadge tone="danger" label="Personal Info Protected" />
-                <p style={{ margin: 0 }}>We stopped a message containing a phone number before anything left your device. Your medication lookup continues privately.</p>
+                <p style={{ margin: 0 }}>{props.firewallBlockedMsg ?? "We stopped a message containing a phone number before anything left your device. Your medication lookup continues privately."}</p>
               </div>
             )}
             <CareBasketIntake activePack={pack} query={query} wipeConfirm={wipeConfirm || status === "destructive-confirm"}
@@ -87,9 +99,16 @@ export function CareBasketWorkspace(props: {
               </div>
               {suggestionApplied !== null && <span className="cb-muted" role="status">{suggestionApplied ? "List updated with Atorvastatin 20 mg." : "Kept your current medication list."}</span>}
             </div>
+            {props.chatReply && (
+              <div className="cb-row" role="status" style={{ flexDirection: "column", alignItems: "flex-start" }}>
+                <strong>Savings Helper Reply</strong>
+                <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{props.chatReply}</p>
+              </div>
+            )}
             <div className="cb-inline">
-              <input className="cb-input" style={{ flex: 1 }} aria-label="Ask Savings Helper" placeholder="Ask a question in plain English..." />
-              <button type="button" className="cb-btn cb-btn-primary" onClick={props.onOpenPermission}>{status === "loading" ? "Stop" : "Ask"}</button>
+              <input className="cb-input" style={{ flex: 1 }} aria-label="Ask Savings Helper" placeholder="Ask a question in plain English..."
+                value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submitChat(); }} />
+              <button type="button" className="cb-btn cb-btn-primary" onClick={submitChat}>{props.chatBusy || status === "loading" ? "Stop" : "Ask"}</button>
             </div>
           </aside>
         </div>

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityModeProvider, useOnlineStatus, type ViewStatus } from "@carebasket/ui-kit";
 import { bootCareBasketSite } from "./agent/site";
 import { careBasketDiffGate } from "./agent/site-actions";
 import { careBasketStore } from "./store/carebasket.store";
+import { askSavingsHelper } from "./store/carebasket-chat";
 import { disposeGreenLeafLauncher, evaluateLiveSubsidies, fetchCarePackSavings, launchGreenLeafWriteWindow } from "./store/carebasket-live";
 import { CareBasketWorkspace } from "./components/CareBasketWorkspace";
 import { DoctorPrintSheetModal } from "./components/DoctorPrintSheetModal";
@@ -21,6 +22,10 @@ export function App() {
   const [pickupCode, setPickupCode] = useState<string | undefined>(undefined);
   const [pendingAttemptId, setPendingAttemptId] = useState<string | null>(null);
   const [helperNote, setHelperNote] = useState<string | undefined>(undefined);
+  const [chatReply, setChatReply] = useState<string | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [firewallMsg, setFirewallMsg] = useState<string | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
   const [pendingDiff, setPendingDiff] = useState(() => careBasketStore.getState().pendingDiffQueue[0] ?? null);
 
   useEffect(() => {
@@ -31,7 +36,7 @@ export function App() {
     let destroyed = false;
     let engine: { destroy?: () => void } | null = null;
     bootCareBasketSite().then((h) => { if (destroyed) h?.destroy?.(); else engine = h; }).catch(() => undefined);
-    return () => { destroyed = true; unsub(); disposeGreenLeafLauncher(); engine?.destroy?.(); };
+    return () => { destroyed = true; unsub(); chatAbortRef.current?.abort(); disposeGreenLeafLauncher(); engine?.destroy?.(); };
   }, []);
 
   useEffect(() => {
@@ -62,6 +67,20 @@ export function App() {
     }
   }
 
+  async function handleAskQuestion(question: string) {
+    chatAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    chatAbortRef.current = ctrl;
+    setFirewallMsg(null);
+    setChatBusy(true);
+    setChatReply("Thinking...");
+    const out = await askSavingsHelper(question, { signal: ctrl.signal, onDelta: (t) => setChatReply(t) });
+    if (chatAbortRef.current === ctrl) setChatBusy(false);
+    if (out.ok) setChatReply(out.text);
+    else if (out.blockedByFirewall) { setFirewallMsg(out.message); setChatReply(null); }
+    else setChatReply(out.message);
+  }
+
   const status: ViewStatus = offline || apiFallback ? "offline" : "default";
   return (
     <AccessibilityModeProvider initialOrigin="carebasket">
@@ -69,11 +88,16 @@ export function App() {
         status={status}
         initialItems={liveItems}
         helperNotice={helperNote}
+        chatReply={chatReply}
+        chatBusy={chatBusy}
+        firewallBlockedMsg={firewallMsg}
+        onAskQuestion={(q) => { void handleAskQuestion(q); }}
+        onStopQuestion={() => { chatAbortRef.current?.abort(); setChatBusy(false); }}
         pendingSuggestion={pendingDiff ? { id: pendingDiff.diffId, summary: pendingDiff.summary } : null}
         onAcceptSuggestion={(id) => careBasketDiffGate.commit(id)}
         onRejectSuggestion={(id) => careBasketDiffGate.discard(id)}
         onPackSelected={(id) => { setPack(id); setPackReloadKey((k) => k + 1); }}
-        onWipeAll={() => { careBasketStore.getState().wipeAllLocalData(); setPickupCode(undefined); setHelperNote(undefined); }}
+        onWipeAll={() => { careBasketStore.getState().wipeAllLocalData(); setPickupCode(undefined); setHelperNote(undefined); setChatReply(null); setFirewallMsg(null); }}
         onOpenPermission={() => setPermOpen(true)}
         onOpenPrintSheet={() => setPrintOpen(true)}
         onOpenReserve={() => { void launchGreenLeafReserve(); }}
