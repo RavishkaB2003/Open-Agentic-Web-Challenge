@@ -21,6 +21,7 @@ export {
   type HeadlessAgentSessionConfig,
 } from "./engine-boot-adapter.ts";
 export { RuntimeSessionController, type SanitizedTurnOutcome } from "./runtime-session-controller.ts";
+export { readOpenAiSseStream, type SseStreamResult } from "./sse-stream-reader.ts";
 export {
   WriteWindowLauncher,
   type UnknownHoldAttemptState,
