@@ -1,9 +1,12 @@
 import type { FplBracket, InsuranceTier } from "@carebasket/contracts/drugs";
+import { redactClinicalNoteTransient, type CatalogDrugMatcher } from "@carebasket/privacy-firewall";
+import { DEFAULT_CARE_PACK_LINES } from "../catalog.ts";
 import { careBasketStore } from "./carebasket.store.ts";
 
 export interface HouseholdProfileView {
+  hasSaved: boolean;
   householdSize: number;
-  annualIncomeUsd: number;
+  annualIncomeUsd: number | null;
   coverageLabel: string;
   povertyLevelLabel: string;
   allergies: string[];
@@ -33,17 +36,29 @@ const BRACKET_LABELS: Record<FplBracket, string> = {
   FPL_OVER_400: "Over 400% Poverty Level",
 };
 
+const NOTE_MATCHERS: CatalogDrugMatcher[] = DEFAULT_CARE_PACK_LINES.map((m) => ({
+  rxcui: m.id,
+  displayName: m.generic,
+  matchTerms: [m.brand.split(" ")[0] ?? m.brand, m.generic.split(" ")[0] ?? m.generic, m.brand, m.generic],
+}));
+
 export function getHouseholdProfileView(): HouseholdProfileView {
   const s = careBasketStore.getState();
   const hasSaved = s.slyVault.householdIncomeUsd !== null;
-  const householdSize = hasSaved ? s.slyVault.householdSize : 2;
-  const annualIncomeUsd = hasSaved ? s.slyVault.householdIncomeUsd! : 32000;
   const cov = COVERAGE_OPTIONS.find((c) => c.tier === s.slyVault.insuranceTier)?.label ?? "Uninsured / Cash";
-  const allergies = hasSaved
-    ? s.slyVault.allergies.map((t) => ALLERGY_OPTIONS.find((a) => a.tag === t)?.label ?? "None")
-    : ["Penicillin"];
-  const povertyLevelLabel = hasSaved ? BRACKET_LABELS[s.deriveFplBracket()] : "150%–250% Poverty Level";
-  return { householdSize, annualIncomeUsd, coverageLabel: cov, povertyLevelLabel, allergies: allergies.length ? allergies : ["None"] };
+  const mapped: string[] = [];
+  for (const tag of s.slyVault.allergies) {
+    const label = ALLERGY_OPTIONS.find((a) => a.tag === tag)?.label;
+    if (label && label !== "None") mapped.push(label);
+  }
+  return {
+    hasSaved,
+    householdSize: s.slyVault.householdSize,
+    annualIncomeUsd: s.slyVault.householdIncomeUsd,
+    coverageLabel: cov,
+    povertyLevelLabel: hasSaved ? BRACKET_LABELS[s.deriveFplBracket()] : "Standard Pricing",
+    allergies: mapped.length > 0 ? mapped : ["None"],
+  };
 }
 
 export function saveHouseholdProfileView(input: { householdSize: number; annualIncomeUsd: number; coverageLabel: string; allergies: string[] }): HouseholdProfileView {
@@ -56,4 +71,12 @@ export function saveHouseholdProfileView(input: { householdSize: number; annualI
     : cleanAllergies.map((label) => ALLERGY_OPTIONS.find((a) => a.label === label)?.tag ?? "NONE").filter((t) => t !== "NONE");
   careBasketStore.getState().setSlyProfile({ householdSize: size, householdIncomeUsd: income, insuranceTier: tier, allergies: tags.length ? tags : ["NONE"] });
   return getHouseholdProfileView();
+}
+
+export function redactDoctorNoteLocally(rawNote: string): { redacted: string; foundMeds: string[]; blockedPii: boolean } {
+  const res = redactClinicalNoteTransient(rawNote, NOTE_MATCHERS);
+  const prev = careBasketStore.getState().slyVault.redactedPiiSpans;
+  const merged = [...new Set([...prev, ...res.redactedPiiSpans])].slice(0, 64);
+  careBasketStore.getState().setSlyProfile({ redactedPiiSpans: merged });
+  return { redacted: res.redactedPreview, foundMeds: [...res.matchedRxcuis], blockedPii: res.redactedPiiSpans.length > 0 };
 }

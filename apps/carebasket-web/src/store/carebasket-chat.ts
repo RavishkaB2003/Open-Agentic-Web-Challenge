@@ -1,5 +1,6 @@
-import { CANONICAL_LLM_MODEL } from "@carebasket/contracts/llm";
+import type { LlmChatCompletionRequest } from "@carebasket/contracts/llm";
 import { evaluateEgressPayload } from "@carebasket/privacy-firewall";
+import { readOpenAiSseStream } from "@carebasket/runtime-bridge/sse-reader";
 import { careBasketStore, selectCareBasketSlyData } from "./carebasket.store.ts";
 import { getCareBasketApiBase } from "./carebasket-live.ts";
 
@@ -7,6 +8,7 @@ export type ChatTurnOutcome =
   | { ok: true; text: string }
   | { ok: false; blockedByFirewall?: boolean; cancelled?: boolean; message: string };
 
+const LLM_MODEL: LlmChatCompletionRequest["model"] = "alibaba/qwen3.8-flash";
 const SYSTEM_PROMPT =
   "You are CareBasket Savings Helper. Answer prescription savings, FDA-approved generics, and co-pay assistance questions in plain English. Never ask for SSNs, phone numbers, exact income, or pickup PINs.";
 
@@ -22,7 +24,7 @@ export async function askSavingsHelper(
     return {
       ok: false,
       blockedByFirewall: true,
-      message: "We stopped your question because it contained personal info. Remove phone numbers, emails, exact income, or allergies and try again.",
+      message: "We stopped your question because it contained personal info. Remove names, phone numbers, emails, household size, exact income, or allergies and try again.",
     };
   }
 
@@ -30,7 +32,7 @@ export async function askSavingsHelper(
   if (!apiBase) return { ok: false, message: "Live Savings Helper is offline right now. Your verified generic price list is still ready." };
 
   const body = JSON.stringify({
-    model: CANONICAL_LLM_MODEL,
+    model: LLM_MODEL,
     stream: true,
     max_tokens: 450,
     messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
@@ -46,31 +48,11 @@ export async function askSavingsHelper(
     if (!res.ok) return { ok: false, message: "Savings Helper is temporarily busy. Please try again in a moment." };
     if (!res.body) return { ok: false, message: "Savings Helper returned an empty response. Please try again." };
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    let fullText = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const lines = buf.split(/\r?\n/);
-      buf = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
-        try {
-          const parsed = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (typeof delta === "string" && delta.length > 0) {
-            fullText += delta;
-            opts.onDelta?.(fullText);
-          }
-        } catch { /* ignore non-JSON SSE control frames */ }
-      }
+    const { text, interrupted } = await readOpenAiSseStream(res.body, opts.onDelta);
+    if (interrupted) {
+      return { ok: false, message: text ? `${text} (Connection interrupted — try asking again.)` : "Connection interrupted — please try asking again." };
     }
-    return fullText.trim() ? { ok: true, text: fullText.trim() } : { ok: false, message: "No answer returned — please try rephrasing your question." };
+    return text ? { ok: true, text } : { ok: false, message: "No answer returned — please try rephrasing your question." };
   } catch (err) {
     if ((err as { name?: string })?.name === "AbortError") return { ok: false, cancelled: true, message: "Stopped waiting for an answer." };
     return { ok: false, message: "Unable to reach Savings Helper right now. Check your connection and try again." };

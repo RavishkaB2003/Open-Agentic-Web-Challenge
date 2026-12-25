@@ -11,6 +11,7 @@ export interface SlyDataVaultState {
   householdSize: number;
   insuranceTier: InsuranceTier;
   allergies: ReadonlyArray<string>;
+  redactedPiiSpans: ReadonlyArray<string>;
 }
 
 export interface ComparisonSnapshot {
@@ -44,7 +45,7 @@ export function createInitialCareBasketData() {
   return {
     basketVersion: 1,
     basketItems: [] as ReadonlyArray<BasketItem>,
-    slyVault: { householdIncomeUsd: null, householdSize: 1, insuranceTier: "UNINSURED_CASH" as InsuranceTier, allergies: [] as ReadonlyArray<string> },
+    slyVault: { householdIncomeUsd: null, householdSize: 1, insuranceTier: "UNINSURED_CASH" as InsuranceTier, allergies: [] as ReadonlyArray<string>, redactedPiiSpans: [] as ReadonlyArray<string> },
     comparisonResults: null as ComparisonSnapshot | null,
     pendingDiffQueue: [] as ReadonlyArray<PendingDiffProposal>,
     unknownOutcomeSlice: { clientAttemptId: null, status: "idle" as const, updatedAtIso: new Date(0).toISOString() },

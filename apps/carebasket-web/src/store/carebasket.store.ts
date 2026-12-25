@@ -20,7 +20,7 @@ export function selectCareBasketSlyData(s: Pick<CareBasketState, "slyVault" | "b
   return {
     householdIncomeUsd: s.slyVault.householdIncomeUsd ?? undefined,
     allergies: s.slyVault.allergies,
-    redactedPiiSpans: [] as ReadonlyArray<string>,
+    redactedPiiSpans: s.slyVault.redactedPiiSpans,
     activeCatalogRxcuis: s.basketItems.map((i) => i.rxcui),
   };
 }
