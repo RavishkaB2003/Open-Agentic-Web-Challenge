@@ -13,6 +13,12 @@ import {
 
 export { ALLOWED_WRITE_CALLER_ORIGINS, assertTopLevelContext, isAllowedCallerOrigin, WriteWindowController };
 
+function resolveDefaultApiBase(fallbackOrigin: string): string {
+  const envUrl = typeof import.meta !== "undefined" && import.meta.env && typeof import.meta.env.VITE_API_BASE_URL === "string"
+    ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, "") : "";
+  return envUrl || fallbackOrigin;
+}
+
 export const WriteWindow = {
   async start(args: unknown, context: { callerOrigin: string; apiBaseUrl?: string; win?: TopLevelWindowLike; doc?: DomDocumentLike; root?: DomElementLike; allowlist?: ReadonlyArray<string>; fetch?: typeof globalThis.fetch }): Promise<WriteWindowSessionOutcome> {
     const win = context.win ?? (typeof window !== "undefined" ? (window as unknown as TopLevelWindowLike) : null);
@@ -25,7 +31,7 @@ export const WriteWindow = {
     const root = context.root ?? (typeof document !== "undefined" ? (document.getElementById("write-window-root") as unknown as DomElementLike | null) : null);
     if (!doc || !root) return { ok: false, errorCode: "INVALID_ARGS", message: "Missing #write-window-root mount." };
     const clientAttemptId = globalThis.crypto.randomUUID();
-    const client = new WriteWindowClient({ apiBaseUrl: context.apiBaseUrl ?? win.location.origin, fetch: context.fetch });
+    const client = new WriteWindowClient({ apiBaseUrl: context.apiBaseUrl ?? resolveDefaultApiBase(win.location.origin), fetch: context.fetch });
     return new Promise<WriteWindowSessionOutcome>((resolve) => {
       const ctrl = new WriteWindowController({ client, clientAttemptId, viewFactory: (cb) => new WriteWindowView(doc, root, cb), onFinish: resolve });
       void ctrl.loadQuote(parsedArgs.data.items);
@@ -44,7 +50,7 @@ export function bootReservePopup(opts: { win?: TopLevelWindowLike; doc?: DomDocu
     return () => undefined;
   }
   let initialized = false;
-  const bootClient = new WriteWindowClient({ apiBaseUrl: opts.apiBaseUrl ?? win.location.origin, fetch: opts.fetch });
+  const bootClient = new WriteWindowClient({ apiBaseUrl: opts.apiBaseUrl ?? resolveDefaultApiBase(win.location.origin), fetch: opts.fetch });
   const persistedAttempt = bootClient.getPersistedAttemptId();
   if (persistedAttempt && !win.opener) {
     new WriteWindowController({ client: bootClient, clientAttemptId: persistedAttempt, viewFactory: (cb) => new WriteWindowView(doc, root, cb), onClose: () => win.close?.(), onFinish: () => undefined }).resumeUnknownOutcome();
@@ -59,7 +65,7 @@ export function bootReservePopup(opts: { win?: TopLevelWindowLike; doc?: DomDocu
     if (!attempt.success || !items.success) return;
     initialized = true;
     const callerOrigin = ev.origin;
-    const client = new WriteWindowClient({ apiBaseUrl: opts.apiBaseUrl ?? win.location.origin, fetch: opts.fetch });
+    const client = new WriteWindowClient({ apiBaseUrl: opts.apiBaseUrl ?? resolveDefaultApiBase(win.location.origin), fetch: opts.fetch });
     const ctrl = new WriteWindowController({
       client, clientAttemptId: attempt.data,
       viewFactory: (cb) => new WriteWindowView(doc, root, cb),
