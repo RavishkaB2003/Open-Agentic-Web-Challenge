@@ -59,7 +59,7 @@ test("Dual-origin Path B WriteWindow popup -> masked SSE board -> OCC stage-read
     expect(await staffPage.content()).not.toContain(fullCode);
 
     // CareBasket receives BRIDGE_COMPLETE and displays full claim code on Doctor Print Sheet
-    await expect(cbPage.getByRole("dialog", { name: /Create Print Sheet Confirmation/i })).toBeVisible();
+    await expect(cbPage.getByRole("alertdialog", { name: /Create Print Sheet Confirmation/i })).toBeVisible();
     await cbPage.getByRole("button", { name: /^Create Print Sheet$/i }).click();
     await expect(cbPage.getByText(fullCode)).toBeVisible();
 
