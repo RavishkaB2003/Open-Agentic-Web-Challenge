@@ -16,11 +16,23 @@ test("CivicRx Commons live catalog and GreenLeaf storefront pass WCAG 2.2 AA", a
   await expect(page.getByRole("heading", { name: /Public Generic Price/i })).toBeVisible();
   await page.getByRole("button", { name: /Medicare Part D/i }).click();
   await page.getByRole("button", { name: /Ask CivicRx Guide/i }).click();
-  await expect(page.getByText(/CivicRx Public Guide/i)).toBeVisible();
+  await expect(page.getByText(/Found \d+ therapeutically equivalent/i)).toBeVisible();
+  await page.getByLabel(/Ask CivicRx Guide/i).fill("Call me at 555-234-5678 about this drug");
+  await page.getByRole("button", { name: /^Send$/i }).click();
+  await expect(page.getByText(/Personal Info Protected/i)).toBeVisible();
   await assertNoSeriousA11yViolations(page, "CivicRx Desktop 1440px");
 
   await page.goto(GREENLEAF_URL);
   await expect(page.getByRole("heading", { name: /Transparent Cost-Plus Pricing/i })).toBeVisible();
+  await page.getByRole("button", { name: /Reserve Pickup/i }).first().click();
+  const holdDialog = page.getByRole("dialog", { name: /Confirm Your Pickup Hold/i });
+  await expect(holdDialog).toBeVisible();
+  await holdDialog.locator('input[inputmode="numeric"]').fill("4821");
+  await holdDialog.getByRole("button", { name: /Confirm Pickup Hold/i }).click();
+  const receiptDialog = page.getByRole("dialog", { name: /Pickup Hold Confirmed/i });
+  await expect(receiptDialog).toBeVisible();
+  await expect(receiptDialog).toContainText(/Total at Pickup: \$\d+\.\d{2}/);
+  await receiptDialog.getByRole("button", { name: /Back to Storefront/i }).click();
   await assertNoSeriousA11yViolations(page, "GreenLeaf Storefront Desktop 1440px");
 });
 
@@ -65,14 +77,15 @@ test("Dual-origin Path B WriteWindow popup -> masked SSE board -> OCC stage-read
     await cbPage.getByRole("button", { name: /^Create Print Sheet$/i }).click();
     await expect(cbPage.getByText(fullCode)).toBeVisible();
 
-    // Staff OCC stage-ready -> customer PIN completion
-    await staffPage.getByRole("button", { name: /Mark Ready for Pickup/i }).first().click();
-    await expect(staffPage.getByRole("button", { name: /^Complete Pickup$/i }).first()).toBeVisible();
-    await staffPage.getByRole("button", { name: /^Complete Pickup$/i }).first().click();
+    // Staff OCC stage-ready -> customer PIN completion on the exact masked ticket card
+    const ticketCard = staffPage.locator("div.cb-card", { hasText: `Ticket ${maskedCode}` });
+    await ticketCard.getByRole("button", { name: /Mark Ready for Pickup/i }).click();
+    await expect(ticketCard.getByRole("button", { name: /^Complete Pickup$/i })).toBeVisible();
+    await ticketCard.getByRole("button", { name: /^Complete Pickup$/i }).click();
     await staffPage.getByPlaceholder("GL-XXXXXXXX").fill(fullCode);
     await staffPage.locator('input[type="password"]').first().fill("4821");
     await staffPage.getByRole("button", { name: /Confirm Pickup Complete/i }).click();
-    await expect(staffPage.getByText(/No active pickup holds right now/i)).toBeVisible();
+    await expect(ticketCard).toHaveCount(0);
 
     // ISO-05 anti-clickjacking: framed /bridge/reserve-popup.html must fail closed
     const framePage = await userCtx.newPage();

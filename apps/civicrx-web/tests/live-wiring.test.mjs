@@ -43,13 +43,23 @@ test("evaluateCivicRxProgramsLive maps plain-English filter to canonical FPL bra
   assert.equal(civicRxStore.getState().subsidyMatches.length, 1);
 });
 
-test("fetchCivicRxEquivalenceLive and askCivicRxGuideLive query live endpoints cleanly", async () => {
+test("fetchCivicRxEquivalenceLive uses /equivalence route and askCivicRxGuideLive screens PII before fetch", async () => {
+  let eqUrl = "";
   const eq = await fetchCivicRxEquivalenceLive("861007", {
     apiBase: "http://localhost:4000",
-    fetchImpl: async () => new Response(JSON.stringify({ alternatives: [SAMPLE_DRUG] }), { status: 200 }),
+    fetchImpl: async (u) => { eqUrl = String(u); return new Response(JSON.stringify({ alternatives: [SAMPLE_DRUG] }), { status: 200 }); },
   });
-  assert.equal(eq.alternatives.length, 1);
+  assert.equal(eqUrl, "http://localhost:4000/api/civicrx/drugs/861007/equivalence");
+  assert.ok(eq && eq.alternatives.length === 1);
   assert.match(eq.summary, /Found 1/);
+
+  let piiLeaked = false;
+  const blocked = await askCivicRxGuideLive("Metformin 500mg", "My SSN is 123-45-6789 and income is $28,500", {
+    apiBase: "http://localhost:4000",
+    fetchImpl: async () => { piiLeaked = true; return new Response(""); },
+  });
+  assert.equal(piiLeaked, false);
+  assert.match(blocked ?? "", /Personal Info Protected/);
 
   const enc = new TextEncoder();
   const stream = new ReadableStream({

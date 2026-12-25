@@ -46,13 +46,23 @@ test("CareBasket zero-login journey: live catalog, ephemeral note redactor, perm
   await page.getByRole("button", { name: /Allow Once/i }).click();
   await expect(page.getByRole("dialog", { name: /Site Permission Request/i })).toBeHidden();
 
-  // Doctor Print Sheet confirmation + SHA-256 Privacy Receipt check
+  // Doctor Print Sheet confirmation + dynamic profile allergies + SHA-256 Privacy Receipt check
   await page.getByRole("button", { name: /Create Doctor Print Sheet/i }).click();
   await page.getByRole("button", { name: /^Create Print Sheet$/i }).click();
-  await expect(page.getByRole("dialog", { name: /Doctor & Pharmacy Print Sheet/i })).toBeVisible();
+  const printDialog = page.getByRole("dialog", { name: /Doctor & Pharmacy Print Sheet/i });
+  await expect(printDialog).toBeVisible();
+  await expect(printDialog).toContainText(/Under 135% Poverty Level/i);
+  await expect(printDialog).toContainText(/Sulfa/i);
   await page.getByRole("button", { name: /Check Privacy Receipt/i }).click();
   await expect(page.getByText(/Privacy check passed/i)).toBeVisible();
   await page.getByRole("button", { name: /^Close$/i }).click();
+
+  // Clear Everything wipes saved household profile, allergies, and doctor note from DOM
+  await page.getByRole("button", { name: /Clear Saved Info/i }).click();
+  await page.getByRole("button", { name: /Clear Everything/i }).click();
+  await expect(page.getByText(/Not set \(enter to check assistance\)/i)).toBeVisible();
+  await expect(page.getByText(/Allergies: None/i)).toBeVisible();
+  await expect(page.getByText(/Cleaned locally:/i)).toHaveCount(0);
 });
 
 test("CareBasket mobile 375px reflow has zero horizontal overflow and zero serious axe violations", async ({ browser }) => {

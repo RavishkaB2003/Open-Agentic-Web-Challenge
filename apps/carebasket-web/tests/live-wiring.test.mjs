@@ -3,7 +3,7 @@ import test from "node:test";
 import { WriteWindowLauncher } from "@carebasket/runtime-bridge";
 import { careBasketStore } from "../src/store/carebasket.store.ts";
 import { askSavingsHelper } from "../src/store/carebasket-chat.ts";
-import { saveHouseholdProfileView } from "../src/store/carebasket-profile.ts";
+import { getHouseholdProfileView, redactDoctorNoteLocally, saveHouseholdProfileView } from "../src/store/carebasket-profile.ts";
 import {
   evaluateLiveSubsidies,
   fetchCarePackSavings,
@@ -108,4 +108,33 @@ test("saveHouseholdProfileView updates private store and askSavingsHelper blocks
   });
   assert.equal(okRes.ok, true);
   assert.equal(streamed, "Generic Atorvastatin saves over 90%.");
+
+  // Saved allergy tags & doctor-note redacted names block chat egress; wipe clears all state
+  saveHouseholdProfileView({ householdSize: 2, annualIncomeUsd: 26000, coverageLabel: "Uninsured / Cash", allergies: ["Penicillin", "Sulfa", "NSAID", "ACE Inhibitor", "Statin"] });
+  for (const term of ["Penicillin", "Sulfa", "NSAID", "ACE Inhibitor", "Statin"]) {
+    let leaked = false;
+    const r = await askSavingsHelper(`I have a ${term} allergy, is this safe?`, {
+      apiBase: "http://localhost:4000", fetchImpl: async () => { leaked = true; return new Response(""); },
+    });
+    assert.equal(r.ok, false);
+    assert.equal(leaked, false, `Allergy ${term} leaked to fetch`);
+  }
+  redactDoctorNoteLocally("Patient Name: Evelyn Carter taking Lipitor 20mg");
+  const spanHit = await askSavingsHelper("Compare prices for Evelyn Carter", { apiBase: "http://localhost:4000", fetchImpl: async () => new Response("") });
+  assert.equal(spanHit.ok, false);
+
+  const ac = new AbortController();
+  ac.abort();
+  const aborted = await askSavingsHelper("What is generic Lipitor?", {
+    apiBase: "http://localhost:4000", signal: ac.signal,
+    fetchImpl: async (_u, init) => { if (init?.signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" }); return new Response(""); },
+  });
+  assert.equal(aborted.ok, false);
+  assert.equal("cancelled" in aborted && aborted.cancelled, true);
+
+  careBasketStore.getState().wipeAllLocalData();
+  const wiped = getHouseholdProfileView();
+  assert.equal(wiped.hasSaved, false);
+  assert.equal(wiped.annualIncomeUsd, null);
+  assert.deepEqual(wiped.allergies, ["None"]);
 });
